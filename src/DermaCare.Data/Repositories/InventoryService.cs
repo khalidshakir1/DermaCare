@@ -23,10 +23,19 @@ public class InventoryService : IInventoryService
                 m.Name.ToLower().Contains(term) ||
                 (m.GenericName != null && m.GenericName.ToLower().Contains(term)) ||
                 (m.Company != null && m.Company.ToLower().Contains(term)) ||
+                (m.Barcode != null && m.Barcode.ToLower().Contains(term)) ||
                 m.Category.ToLower().Contains(term));
         }
 
         return await query.OrderBy(m => m.Name).ToListAsync(ct);
+    }
+
+    public async Task<Medicine?> GetMedicineByBarcodeAsync(string barcode, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(barcode)) return null;
+        var code = barcode.Trim().ToLower();
+        return await _context.Medicines
+            .FirstOrDefaultAsync(m => m.IsActive && m.Barcode != null && m.Barcode.ToLower() == code, ct);
     }
 
     public async Task<ServiceResult<Medicine>> SaveMedicineAsync(Medicine medicine, CancellationToken ct = default)
@@ -40,6 +49,7 @@ public class InventoryService : IInventoryService
         medicine.Name = medicine.Name.Trim();
         medicine.GenericName = medicine.GenericName?.Trim();
         medicine.Company = medicine.Company?.Trim();
+        medicine.Barcode = string.IsNullOrWhiteSpace(medicine.Barcode) ? null : medicine.Barcode.Trim();
         medicine.Category = string.IsNullOrWhiteSpace(medicine.Category) ? "Cream" : medicine.Category.Trim();
         medicine.Unit = string.IsNullOrWhiteSpace(medicine.Unit) ? "Tube" : medicine.Unit.Trim();
 

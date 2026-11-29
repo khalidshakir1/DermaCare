@@ -17,8 +17,10 @@ public class InvoiceViewModel : BaseViewModel
     private readonly SemaphoreSlim _loadLock = new(1, 1);
 
     private List<Invoice> _allRecentInvoices = new();
+    private List<Medicine> _allMedicines = new();
     private string? _customerName;
     private string? _billSearch;
+    private string? _posScanText;
     private ServiceItem? _selectedService;
     private Medicine? _selectedMedicine;
     private int _serviceQuantity = 1;
@@ -67,6 +69,7 @@ public class InvoiceViewModel : BaseViewModel
         AddConsultationCommand = new RelayCommand(AddConsultation);
         AddServiceCommand = new RelayCommand(AddService);
         AddMedicineCommand = new RelayCommand(AddMedicine);
+        ScanOrSearchMedicineCommand = new RelayCommand(ScanOrSearchMedicine);
         AddCustomItemCommand = new RelayCommand(AddCustomItem);
         RemoveLineItemCommand = new RelayCommand(RemoveLineItem);
         ApplyItemDiscountCommand = new RelayCommand(ApplyItemDiscount, () => SelectedLineItem is not null);
@@ -121,6 +124,16 @@ public class InvoiceViewModel : BaseViewModel
         {
             if (SetProperty(ref _billSearch, value))
                 FilterBills();
+        }
+    }
+
+    public string? PosScanText
+    {
+        get => _posScanText;
+        set
+        {
+            if (SetProperty(ref _posScanText, value))
+                FilterMedicines();
         }
     }
 
@@ -203,6 +216,7 @@ public class InvoiceViewModel : BaseViewModel
     public ICommand AddConsultationCommand { get; }
     public ICommand AddServiceCommand { get; }
     public ICommand AddMedicineCommand { get; }
+    public ICommand ScanOrSearchMedicineCommand { get; }
     public ICommand AddCustomItemCommand { get; }
     public ICommand RemoveLineItemCommand { get; }
     public ICommand ApplyItemDiscountCommand { get; }
@@ -232,10 +246,8 @@ public class InvoiceViewModel : BaseViewModel
             foreach (var s in services) Services.Add(s);
             SelectedService = Services.FirstOrDefault();
 
-            var medicines = await _inventoryService.GetMedicinesAsync();
-            Medicines.Clear();
-            foreach (var m in medicines) Medicines.Add(m);
-            SelectedMedicine = Medicines.FirstOrDefault();
+            _allMedicines = (await _inventoryService.GetMedicinesAsync()).ToList();
+            FilterMedicines();
 
             await LoadRecentInvoicesAsync();
         }
@@ -243,6 +255,80 @@ public class InvoiceViewModel : BaseViewModel
         {
             _loadLock.Release();
         }
+    }
+
+    private void FilterMedicines()
+    {
+        var prevId = SelectedMedicine?.MedicineId;
+        Medicines.Clear();
+        var q = PosScanText?.Trim();
+        var matches = string.IsNullOrWhiteSpace(q)
+            ? _allMedicines
+            : _allMedicines.Where(m =>
+                m.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(m.Barcode) && m.Barcode.Contains(q, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrWhiteSpace(m.GenericName) && m.GenericName.Contains(q, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrWhiteSpace(m.Company) && m.Company.Contains(q, StringComparison.OrdinalIgnoreCase)));
+
+        foreach (var m in matches)
+            Medicines.Add(m);
+
+        SelectedMedicine = Medicines.FirstOrDefault(m => m.MedicineId == prevId) ?? Medicines.FirstOrDefault();
+    }
+
+    private void ScanOrSearchMedicine()
+    {
+        var query = PosScanText?.Trim();
+        if (string.IsNullOrWhiteSpace(query)) return;
+
+        var exactBarcode = _allMedicines.FirstOrDefault(m =>
+            !string.IsNullOrWhiteSpace(m.Barcode) &&
+            m.Barcode.Equals(query, StringComparison.OrdinalIgnoreCase));
+
+        var target = exactBarcode;
+        if (target is null && Medicines.Count == 1)
+            target = Medicines[0];
+        else if (target is null)
+            target = _allMedicines.FirstOrDefault(m => m.Name.Equals(query, StringComparison.OrdinalIgnoreCase));
+
+        if (target is null)
+        {
+            StatusMessage = Medicines.Count > 0
+                ? $"Found {Medicines.Count} matches — select one from Medicine tab."
+                : $"No medicine found for '{query}'.";
+            return;
+        }
+
+        var existing = LineItems.FirstOrDefault(i => i.MedicineId == target.MedicineId);
+        var nextQty = (existing?.Quantity ?? 0) + 1;
+        if (target.CurrentStock < nextQty)
+        {
+            StatusMessage = $"Insufficient stock for {target.Name} (Available: {target.CurrentStock}).";
+            return;
+        }
+
+        if (existing is not null)
+        {
+            existing.Quantity = nextQty;
+            var idx = LineItems.IndexOf(existing);
+            if (idx >= 0) LineItems[idx] = existing;
+        }
+        else
+        {
+            LineItems.Add(new InvoiceItem
+            {
+                ItemType = BillItemType.Medicine,
+                MedicineId = target.MedicineId,
+                Description = target.Name,
+                Quantity = 1,
+                UnitPrice = target.SellingPrice
+            });
+        }
+
+        PosScanText = string.Empty;
+        StatusMessage = $"Added {target.Name} (Rs. {target.SellingPrice:N0}).";
+        OnPropertyChanged(nameof(DraftSubtotal));
+        OnPropertyChanged(nameof(DraftTotal));
     }
 
     private async Task LoadRecentInvoicesAsync()
@@ -402,10 +488,8 @@ public class InvoiceViewModel : BaseViewModel
         StatusMessage = $"Bill {result.Data?.BillNumber} created ({result.Data?.Status}).";
 
         // Refresh medicines (stock deducted) and bills list
-        var medicines = await _inventoryService.GetMedicinesAsync();
-        Medicines.Clear();
-        foreach (var m in medicines) Medicines.Add(m);
-        SelectedMedicine = Medicines.FirstOrDefault();
+        _allMedicines = (await _inventoryService.GetMedicinesAsync()).ToList();
+        FilterMedicines();
 
         await LoadRecentInvoicesAsync();
         SelectedInvoice = Invoices.FirstOrDefault(i => i.InvoiceId == result.Data?.InvoiceId);

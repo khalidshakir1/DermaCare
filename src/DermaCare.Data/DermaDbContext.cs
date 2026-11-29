@@ -186,6 +186,8 @@ public class DermaDbContext : DbContext
             e.Property(x => x.Name).HasMaxLength(150).IsRequired();
             e.Property(x => x.GenericName).HasMaxLength(150);
             e.Property(x => x.Company).HasMaxLength(120);
+            e.Property(x => x.Barcode).HasMaxLength(80);
+            e.HasIndex(x => x.Barcode);
             e.Property(x => x.Category).HasMaxLength(60).IsRequired();
             e.Property(x => x.Unit).HasMaxLength(30).IsRequired();
             e.Property(x => x.PurchasePrice).HasPrecision(18, 2);

@@ -404,6 +404,10 @@ namespace DermaCare.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("MedicineId"));
 
+                    b.Property<string>("Barcode")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
                     b.Property<string>("Category")
                         .IsRequired()
                         .HasMaxLength(60)
@@ -448,6 +452,8 @@ namespace DermaCare.Data.Migrations
                         .HasColumnType("nvarchar(30)");
 
                     b.HasKey("MedicineId");
+
+                    b.HasIndex("Barcode");
 
                     b.ToTable("Medicines");
                 });

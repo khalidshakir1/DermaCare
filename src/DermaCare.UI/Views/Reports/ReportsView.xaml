@@ -91,30 +91,30 @@
                                    Foreground="#EF6C00"
                                    VerticalAlignment="Center" />
                     </WrapPanel>
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding SupplierReports}" AutoGenerateColumns="False" IsReadOnly="True" Margin="0,0,0,10">
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding SupplierReports}" AutoGenerateColumns="False" IsReadOnly="True" HorizontalScrollBarVisibility="Auto" Margin="0,0,0,10">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Supplier / Brand" Binding="{Binding SupplierName}" Width="200" FontWeight="SemiBold" />
-                            <DataGridTextColumn Header="Batches" Binding="{Binding BatchCount}" Width="75" />
-                            <DataGridTextColumn Header="Purchased" Binding="{Binding UnitsPurchased}" Width="90" />
-                            <DataGridTextColumn Header="Purchase Cost" Binding="{Binding PurchaseCost, StringFormat='Rs. {0:N0}'}" Width="130" />
-                            <DataGridTextColumn Header="Returned" Binding="{Binding UnitsReturned}" Width="85" />
-                            <DataGridTextColumn Header="Expiring / Expired (30d)" Binding="{Binding ExpiringOrExpiredUnits}" Width="165" />
-                            <DataGridTextColumn Header="Remaining Stock" Binding="{Binding RemainingStock}" Width="*" />
+                            <DataGridTextColumn Header="Supplier / Brand" Binding="{Binding SupplierName}" MinWidth="170" Width="*" FontWeight="SemiBold" />
+                            <DataGridTextColumn Header="Batches" Binding="{Binding BatchCount}" MinWidth="75" Width="Auto" />
+                            <DataGridTextColumn Header="Purchased" Binding="{Binding UnitsPurchased}" MinWidth="90" Width="Auto" />
+                            <DataGridTextColumn Header="Purchase Cost" Binding="{Binding PurchaseCost, StringFormat='Rs. {0:N0}'}" MinWidth="125" Width="Auto" />
+                            <DataGridTextColumn Header="Returned" Binding="{Binding UnitsReturned}" MinWidth="85" Width="Auto" />
+                            <DataGridTextColumn Header="Expiring / Expired (30d)" Binding="{Binding ExpiringOrExpiredUnits}" MinWidth="175" Width="Auto" />
+                            <DataGridTextColumn Header="Remaining Stock" Binding="{Binding RemainingStock}" MinWidth="125" Width="Auto" />
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock Grid.Row="2" Text="Supplier Batch Details (Purchasing, Returns &amp; Expiry)" Style="{StaticResource MaterialDesignSubtitle2TextBlock}" Margin="0,0,0,6" />
-                    <DataGrid Grid.Row="3" ItemsSource="{Binding SupplierBatchDetails}" AutoGenerateColumns="False" IsReadOnly="True">
+                    <DataGrid Grid.Row="3" ItemsSource="{Binding SupplierBatchDetails}" AutoGenerateColumns="False" IsReadOnly="True" HorizontalScrollBarVisibility="Auto">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Purchase Date" Binding="{Binding PurchaseDate, StringFormat='dd/MM/yyyy'}" Width="105" />
-                            <DataGridTextColumn Header="Supplier / Brand" Binding="{Binding SupplierName}" Width="145" />
-                            <DataGridTextColumn Header="Medicine" Binding="{Binding MedicineName}" Width="165" />
-                            <DataGridTextColumn Header="Batch #" Binding="{Binding BatchNumber}" Width="95" />
-                            <DataGridTextColumn Header="Expiry Date" Binding="{Binding ExpiryDate, StringFormat='dd/MM/yyyy'}" Width="95" />
-                            <DataGridTextColumn Header="Expiry Status" Binding="{Binding ExpiryStatus}" Width="110" />
-                            <DataGridTextColumn Header="Purchased" Binding="{Binding UnitsPurchased}" Width="80" />
-                            <DataGridTextColumn Header="Returned" Binding="{Binding UnitsReturned}" Width="75" />
-                            <DataGridTextColumn Header="Remaining" Binding="{Binding RemainingStock}" Width="80" />
-                            <DataGridTextColumn Header="Total Cost" Binding="{Binding TotalCost, StringFormat='Rs. {0:N0}'}" Width="*" />
+                            <DataGridTextColumn Header="Purchase Date" Binding="{Binding PurchaseDate, StringFormat='dd/MM/yyyy'}" MinWidth="110" Width="Auto" />
+                            <DataGridTextColumn Header="Supplier / Brand" Binding="{Binding SupplierName}" MinWidth="140" Width="Auto" />
+                            <DataGridTextColumn Header="Medicine" Binding="{Binding MedicineName}" MinWidth="160" Width="*" />
+                            <DataGridTextColumn Header="Batch #" Binding="{Binding BatchNumber}" MinWidth="95" Width="Auto" />
+                            <DataGridTextColumn Header="Expiry Date" Binding="{Binding ExpiryDate, StringFormat='dd/MM/yyyy'}" MinWidth="100" Width="Auto" />
+                            <DataGridTextColumn Header="Expiry Status" Binding="{Binding ExpiryStatus}" MinWidth="115" Width="Auto" />
+                            <DataGridTextColumn Header="Purchased" Binding="{Binding UnitsPurchased}" MinWidth="85" Width="Auto" />
+                            <DataGridTextColumn Header="Returned" Binding="{Binding UnitsReturned}" MinWidth="80" Width="Auto" />
+                            <DataGridTextColumn Header="Remaining" Binding="{Binding RemainingStock}" MinWidth="90" Width="Auto" />
+                            <DataGridTextColumn Header="Total Cost" Binding="{Binding TotalCost, StringFormat='Rs. {0:N0}'}" MinWidth="100" Width="Auto" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>

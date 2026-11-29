@@ -19,6 +19,7 @@ public class InventoryViewModel : BaseViewModel
     private string _medName = string.Empty;
     private string _medGeneric = string.Empty;
     private string _medCompany = string.Empty;
+    private string _medBarcode = string.Empty;
     private string _medCategory = "Cream";
     private string _medUnit = "Tube";
     private int _medMinStock = 10;
@@ -26,12 +27,14 @@ public class InventoryViewModel : BaseViewModel
     private decimal _medSellingPrice;
 
     // Stock In (Purchase) fields
+    private string _stockLookupText = string.Empty;
     private string _batchNumber = string.Empty;
     private DateTime _expiryDate = DateTime.Today.AddMonths(12);
     private int _purchaseQuantity = 10;
     private decimal _batchPurchasePrice;
     private decimal _batchSellingPrice;
     private string _supplier = string.Empty;
+    private string _batchNotes = string.Empty;
 
     // Dispense / Adjust fields
     private int _adjustQuantity = 1;
@@ -57,7 +60,9 @@ public class InventoryViewModel : BaseViewModel
         AdjustTypes = new[] { StockTransactionType.Dispensed, StockTransactionType.Returned, StockTransactionType.Adjusted, StockTransactionType.Expired };
 
         SearchCommand = new RelayCommand(async () => await LoadMedicinesAsync());
+        LookupMedicineCommand = new RelayCommand(async () => await LookupMedicineAsync());
         AddMedicineCommand = new RelayCommand(async () => await AddMedicineAsync());
+        UpdateMedicineCommand = new RelayCommand(async () => await UpdateMedicineAsync(), () => SelectedMedicine is not null);
         AddStockCommand = new RelayCommand(async () => await AddStockAsync(), () => SelectedMedicine is not null);
         AdjustStockCommand = new RelayCommand(async () => await AdjustStockAsync(), () => SelectedMedicine is not null);
         RefreshCommand = new RelayCommand(async () => await LoadAllAsync());
@@ -85,8 +90,16 @@ public class InventoryViewModel : BaseViewModel
             {
                 BatchPurchasePrice = value.PurchasePrice;
                 BatchSellingPrice = value.SellingPrice;
-                if (string.IsNullOrWhiteSpace(Supplier) && !string.IsNullOrWhiteSpace(value.Company))
-                    Supplier = value.Company;
+                Supplier = value.Company ?? string.Empty;
+                MedName = value.Name;
+                MedGeneric = value.GenericName ?? string.Empty;
+                MedCompany = value.Company ?? string.Empty;
+                MedBarcode = value.Barcode ?? string.Empty;
+                MedCategory = value.Category;
+                MedUnit = value.Unit;
+                MedMinStock = value.MinStockLevel;
+                MedPurchasePrice = value.PurchasePrice;
+                MedSellingPrice = value.SellingPrice;
             }
         }
     }
@@ -94,18 +107,21 @@ public class InventoryViewModel : BaseViewModel
     public string MedName { get => _medName; set => SetProperty(ref _medName, value); }
     public string MedGeneric { get => _medGeneric; set => SetProperty(ref _medGeneric, value); }
     public string MedCompany { get => _medCompany; set => SetProperty(ref _medCompany, value); }
+    public string MedBarcode { get => _medBarcode; set => SetProperty(ref _medBarcode, value); }
     public string MedCategory { get => _medCategory; set => SetProperty(ref _medCategory, value); }
     public string MedUnit { get => _medUnit; set => SetProperty(ref _medUnit, value); }
     public int MedMinStock { get => _medMinStock; set => SetProperty(ref _medMinStock, value); }
     public decimal MedPurchasePrice { get => _medPurchasePrice; set => SetProperty(ref _medPurchasePrice, value); }
     public decimal MedSellingPrice { get => _medSellingPrice; set => SetProperty(ref _medSellingPrice, value); }
 
+    public string StockLookupText { get => _stockLookupText; set => SetProperty(ref _stockLookupText, value); }
     public string BatchNumber { get => _batchNumber; set => SetProperty(ref _batchNumber, value); }
     public DateTime ExpiryDate { get => _expiryDate; set => SetProperty(ref _expiryDate, value); }
     public int PurchaseQuantity { get => _purchaseQuantity; set => SetProperty(ref _purchaseQuantity, value); }
     public decimal BatchPurchasePrice { get => _batchPurchasePrice; set => SetProperty(ref _batchPurchasePrice, value); }
     public decimal BatchSellingPrice { get => _batchSellingPrice; set => SetProperty(ref _batchSellingPrice, value); }
     public string Supplier { get => _supplier; set => SetProperty(ref _supplier, value); }
+    public string BatchNotes { get => _batchNotes; set => SetProperty(ref _batchNotes, value); }
 
     public int AdjustQuantity { get => _adjustQuantity; set => SetProperty(ref _adjustQuantity, value); }
     public StockTransactionType AdjustType { get => _adjustType; set => SetProperty(ref _adjustType, value); }
@@ -117,7 +133,9 @@ public class InventoryViewModel : BaseViewModel
     public string? StatusMessage { get => _statusMessage; set => SetProperty(ref _statusMessage, value); }
 
     public ICommand SearchCommand { get; }
+    public ICommand LookupMedicineCommand { get; }
     public ICommand AddMedicineCommand { get; }
+    public ICommand UpdateMedicineCommand { get; }
     public ICommand AddStockCommand { get; }
     public ICommand AdjustStockCommand { get; }
     public ICommand RefreshCommand { get; }
@@ -168,6 +186,41 @@ public class InventoryViewModel : BaseViewModel
         TotalStockValue = Medicines.Sum(m => m.CurrentStock * m.PurchasePrice);
     }
 
+    private async Task LookupMedicineAsync()
+    {
+        var query = StockLookupText?.Trim();
+        if (string.IsNullOrWhiteSpace(query)) return;
+
+        var byBarcode = await _inventoryService.GetMedicineByBarcodeAsync(query);
+        if (byBarcode is not null)
+        {
+            var match = Medicines.FirstOrDefault(m => m.MedicineId == byBarcode.MedicineId);
+            if (match is null)
+            {
+                await LoadMedicinesAsync();
+                match = Medicines.FirstOrDefault(m => m.MedicineId == byBarcode.MedicineId);
+            }
+            SelectedMedicine = match ?? byBarcode;
+            StatusMessage = $"Selected by barcode: {SelectedMedicine.Name} (Stock: {SelectedMedicine.CurrentStock}).";
+            return;
+        }
+
+        var found = Medicines.FirstOrDefault(m =>
+            m.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            (!string.IsNullOrWhiteSpace(m.GenericName) && m.GenericName.Contains(query, StringComparison.OrdinalIgnoreCase)) ||
+            (!string.IsNullOrWhiteSpace(m.Barcode) && m.Barcode.Contains(query, StringComparison.OrdinalIgnoreCase)));
+
+        if (found is not null)
+        {
+            SelectedMedicine = found;
+            StatusMessage = $"Selected: {found.Name} (Stock: {found.CurrentStock}).";
+        }
+        else
+        {
+            StatusMessage = $"No medicine found matching '{query}'.";
+        }
+    }
+
     private async Task AddMedicineAsync()
     {
         var med = new Medicine
@@ -175,6 +228,7 @@ public class InventoryViewModel : BaseViewModel
             Name = MedName,
             GenericName = MedGeneric,
             Company = MedCompany,
+            Barcode = MedBarcode,
             Category = MedCategory,
             Unit = MedUnit,
             MinStockLevel = MedMinStock,
@@ -192,9 +246,28 @@ public class InventoryViewModel : BaseViewModel
         MedName = string.Empty;
         MedGeneric = string.Empty;
         MedCompany = string.Empty;
+        MedBarcode = string.Empty;
         MedPurchasePrice = 0;
         MedSellingPrice = 0;
         StatusMessage = $"Added medicine '{result.Data!.Name}'.";
+        await LoadAllAsync();
+    }
+
+    private async Task UpdateMedicineAsync()
+    {
+        if (SelectedMedicine is null) return;
+        SelectedMedicine.Name = MedName;
+        SelectedMedicine.GenericName = MedGeneric;
+        SelectedMedicine.Company = MedCompany;
+        SelectedMedicine.Barcode = MedBarcode;
+        SelectedMedicine.Category = MedCategory;
+        SelectedMedicine.Unit = MedUnit;
+        SelectedMedicine.MinStockLevel = MedMinStock;
+        SelectedMedicine.PurchasePrice = MedPurchasePrice;
+        SelectedMedicine.SellingPrice = MedSellingPrice;
+
+        var result = await _inventoryService.SaveMedicineAsync(SelectedMedicine);
+        StatusMessage = result.Success ? $"Updated '{result.Data!.Name}'." : result.ErrorMessage;
         await LoadAllAsync();
     }
 
@@ -211,7 +284,7 @@ public class InventoryViewModel : BaseViewModel
             BatchPurchasePrice,
             BatchSellingPrice,
             Supplier,
-            null,
+            BatchNotes,
             userId);
 
         if (!result.Success)
@@ -222,6 +295,8 @@ public class InventoryViewModel : BaseViewModel
 
         BatchNumber = string.Empty;
         Supplier = string.Empty;
+        BatchNotes = string.Empty;
+        StockLookupText = string.Empty;
         StatusMessage = $"Added {PurchaseQuantity} {SelectedMedicine.Unit} to {SelectedMedicine.Name}.";
         await LoadAllAsync();
     }

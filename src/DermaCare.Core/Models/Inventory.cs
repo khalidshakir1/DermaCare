@@ -15,6 +15,7 @@ public class Medicine
     public string Name { get; set; } = string.Empty;
     public string? GenericName { get; set; }
     public string? Company { get; set; }
+    public string? Barcode { get; set; }
     public string Category { get; set; } = "Cream";
     public string Unit { get; set; } = "Tube";
     public int MinStockLevel { get; set; } = 10;

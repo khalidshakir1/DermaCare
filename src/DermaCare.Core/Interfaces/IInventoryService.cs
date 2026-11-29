@@ -5,6 +5,7 @@ namespace DermaCare.Core.Interfaces;
 public interface IInventoryService
 {
     Task<IReadOnlyList<Medicine>> GetMedicinesAsync(string? search = null, bool includeInactive = false, CancellationToken ct = default);
+    Task<Medicine?> GetMedicineByBarcodeAsync(string barcode, CancellationToken ct = default);
     Task<ServiceResult<Medicine>> SaveMedicineAsync(Medicine medicine, CancellationToken ct = default);
     Task<ServiceResult<MedicineBatch>> AddStockPurchaseAsync(
         int medicineId,

@@ -27,7 +27,23 @@
                     <TextBox Text="{Binding CustomerName, UpdateSourceTrigger=PropertyChanged}"
                              materialDesign:HintAssist.Hint="Customer / Patient Name (Optional — leave blank for walk-in)"
                              Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                             Margin="0,0,0,10" />
+                             Margin="0,0,0,8" />
+
+                    <!-- Fast Barcode / Medicine Scan Bar -->
+                    <DockPanel Margin="0,0,0,10">
+                        <Button DockPanel.Dock="Right"
+                                Content="Scan / Add"
+                                Command="{Binding ScanOrSearchMedicineCommand}"
+                                Style="{StaticResource MaterialDesignRaisedButton}"
+                                Margin="8,0,0,0" />
+                        <TextBox Text="{Binding PosScanText, UpdateSourceTrigger=PropertyChanged}"
+                                 materialDesign:HintAssist.Hint="Fast Billing: Scan Barcode or Search Medicine + Enter"
+                                 Style="{StaticResource MaterialDesignOutlinedTextBox}">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Return" Command="{Binding ScanOrSearchMedicineCommand}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                    </DockPanel>
 
                     <!-- Item Entry Tabs -->
                     <TabControl Margin="0,0,0,10">
@@ -128,16 +144,17 @@
                               AutoGenerateColumns="False"
                               IsReadOnly="True"
                               SelectionMode="Single"
+                              HorizontalScrollBarVisibility="Auto"
                               Height="160"
                               Margin="0,0,0,8">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Type" Binding="{Binding ItemType}" Width="80" />
-                            <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="*" />
-                            <DataGridTextColumn Header="Qty" Binding="{Binding Quantity}" Width="45" />
-                            <DataGridTextColumn Header="Price" Binding="{Binding UnitPrice, StringFormat='Rs. {0:N0}'}" Width="80" />
-                            <DataGridTextColumn Header="Disc." Binding="{Binding EffectiveDiscount, StringFormat='Rs. {0:N0}'}" Width="75" />
-                            <DataGridTextColumn Header="Total" Binding="{Binding LineTotal, StringFormat='Rs. {0:N0}'}" Width="85" />
-                            <DataGridTemplateColumn Header="" Width="55">
+                            <DataGridTextColumn Header="Type" Binding="{Binding ItemType}" MinWidth="85" Width="Auto" />
+                            <DataGridTextColumn Header="Description" Binding="{Binding Description}" MinWidth="150" Width="*" />
+                            <DataGridTextColumn Header="Qty" Binding="{Binding Quantity}" MinWidth="50" Width="Auto" />
+                            <DataGridTextColumn Header="Price" Binding="{Binding UnitPrice, StringFormat='Rs. {0:N0}'}" MinWidth="85" Width="Auto" />
+                            <DataGridTextColumn Header="Discount" Binding="{Binding EffectiveDiscount, StringFormat='Rs. {0:N0}'}" MinWidth="80" Width="Auto" />
+                            <DataGridTextColumn Header="Total" Binding="{Binding LineTotal, StringFormat='Rs. {0:N0}'}" MinWidth="85" Width="Auto" />
+                            <DataGridTemplateColumn Header="Remove" Width="68">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Button Content="X"
