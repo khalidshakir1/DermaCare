@@ -92,9 +92,7 @@ public class ReportService : IReportService
         CancellationToken ct = default)
     {
         var details = await GetSupplierBatchDetailsAsync(from, to, supplierFilter, ct);
-        var expiryCutoff = DateTime.Today.AddDays(30);
 
-        // Also include returns whose medicine wasn't purchased in this exact window
         var utcStart = from.Date.ToUniversalTime();
         var utcEnd = to.Date.AddDays(1).ToUniversalTime();
         var returns = await _context.StockTransactions
@@ -109,51 +107,54 @@ public class ReportService : IReportService
             .Where(b => returnBatchIds.Contains(b.BatchId))
             .ToDictionaryAsync(b => b.BatchId, ct);
 
-        var extraReturnsBySupplier = returns
+        var returnsBySupplierMonth = returns
             .GroupBy(r =>
             {
                 returnBatches.TryGetValue(r.BatchId ?? 0, out var b);
-                return !string.IsNullOrWhiteSpace(b?.Supplier)
+                var sup = !string.IsNullOrWhiteSpace(b?.Supplier)
                     ? b!.Supplier!.Trim()
                     : (!string.IsNullOrWhiteSpace(r.Medicine?.Company) ? r.Medicine!.Company!.Trim() : "Unspecified");
-            }, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.Sum(x => Math.Abs(x.Quantity)), StringComparer.OrdinalIgnoreCase);
+                var localDate = r.TransactionDate.ToLocalTime();
+                return (Supplier: sup.ToUpperInvariant(), DisplaySupplier: sup, Year: localDate.Year, Month: localDate.Month);
+            })
+            .ToDictionary(
+                g => (g.Key.Supplier, g.Key.Year, g.Key.Month),
+                g => (Display: g.Key.DisplaySupplier, Units: g.Sum(x => Math.Abs(x.Quantity))));
 
         var grouped = details
-            .GroupBy(d => d.SupplierName, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(d => (Supplier: d.SupplierName.ToUpperInvariant(), d.PurchaseDate.Year, d.PurchaseDate.Month))
             .Select(g =>
             {
-                var name = g.First().SupplierName;
-                var retUnits = extraReturnsBySupplier.TryGetValue(name, out var r) ? r : g.Sum(x => x.UnitsReturned);
-                var expUnits = g.Where(x => x.ExpiryDate.Date <= expiryCutoff).Sum(x => x.RemainingStock);
+                var first = g.First();
+                var key = (first.SupplierName.ToUpperInvariant(), first.PurchaseDate.Year, first.PurchaseDate.Month);
+                var retUnits = returnsBySupplierMonth.TryGetValue(key, out var r) ? r.Units : g.Sum(x => x.UnitsReturned);
+                var monthLabel = new DateTime(first.PurchaseDate.Year, first.PurchaseDate.Month, 1).ToString("MMM yyyy");
                 return new SupplierReportSummary(
-                    SupplierName: name,
+                    SupplierName: first.SupplierName,
+                    MonthLabel: monthLabel,
                     BatchCount: g.Count(),
                     UnitsPurchased: g.Sum(x => x.UnitsPurchased),
                     PurchaseCost: g.Sum(x => x.TotalCost),
-                    UnitsReturned: retUnits,
-                    ExpiringOrExpiredUnits: expUnits,
-                    RemainingStock: g.Sum(x => x.RemainingStock));
+                    UnitsReturned: retUnits);
             })
             .ToList();
 
-        // Add any suppliers that only had returns in this period
-        foreach (var kvp in extraReturnsBySupplier)
+        foreach (var kvp in returnsBySupplierMonth)
         {
-            if (!grouped.Any(g => g.SupplierName.Equals(kvp.Key, StringComparison.OrdinalIgnoreCase)))
+            if (!grouped.Any(g => g.SupplierName.Equals(kvp.Value.Display, StringComparison.OrdinalIgnoreCase) &&
+                                  g.MonthLabel == new DateTime(kvp.Key.Year, kvp.Key.Month, 1).ToString("MMM yyyy")))
             {
                 if (!string.IsNullOrWhiteSpace(supplierFilter) &&
-                    !kvp.Key.Contains(supplierFilter.Trim(), StringComparison.OrdinalIgnoreCase))
+                    !kvp.Value.Display.Contains(supplierFilter.Trim(), StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 grouped.Add(new SupplierReportSummary(
-                    SupplierName: kvp.Key,
+                    SupplierName: kvp.Value.Display,
+                    MonthLabel: new DateTime(kvp.Key.Year, kvp.Key.Month, 1).ToString("MMM yyyy"),
                     BatchCount: 0,
                     UnitsPurchased: 0,
                     PurchaseCost: 0m,
-                    UnitsReturned: kvp.Value,
-                    ExpiringOrExpiredUnits: 0,
-                    RemainingStock: 0));
+                    UnitsReturned: kvp.Value.Units));
             }
         }
 
@@ -168,8 +169,6 @@ public class ReportService : IReportService
     {
         var utcStart = from.Date.ToUniversalTime();
         var utcEnd = to.Date.AddDays(1).ToUniversalTime();
-        var today = DateTime.Today;
-        var expiryCutoff = today.AddDays(30);
 
         var purchases = await _context.StockTransactions
             .Include(t => t.Medicine)
@@ -198,10 +197,6 @@ public class ReportService : IReportService
                 ? batch!.Supplier!.Trim()
                 : (!string.IsNullOrWhiteSpace(tx.Medicine?.Company) ? tx.Medicine!.Company!.Trim() : "Unspecified");
             var unitCost = batch?.PurchasePrice > 0 ? batch.PurchasePrice : (tx.Medicine?.PurchasePrice ?? 0m);
-            var expiryDate = batch?.ExpiryDate ?? today.AddYears(1);
-            var expiryStatus = expiryDate.Date < today
-                ? "Expired"
-                : (expiryDate.Date <= expiryCutoff ? "Expiring (30d)" : "OK");
             var returnedQty = batch is not null && returnsByBatch.TryGetValue(batch.BatchId, out var rq) ? rq : 0;
 
             return new SupplierBatchDetail(
@@ -209,11 +204,8 @@ public class ReportService : IReportService
                 SupplierName: supplier,
                 MedicineName: tx.Medicine?.Name ?? "Unknown",
                 BatchNumber: batch?.BatchNumber ?? "-",
-                ExpiryDate: expiryDate,
-                ExpiryStatus: expiryStatus,
                 UnitsPurchased: tx.Quantity,
                 UnitsReturned: returnedQty,
-                RemainingStock: batch?.QuantityRemaining ?? 0,
                 TotalCost: tx.Quantity * unitCost);
         });
 

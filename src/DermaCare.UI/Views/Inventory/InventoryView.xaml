@@ -90,21 +90,29 @@
                             <StackPanel>
                                 <TextBlock Text="1. Find Medicine by Barcode or Name" Style="{StaticResource MaterialDesignSubtitle1TextBlock}" Margin="0,0,0,10" />
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                    <TextBox Width="300"
+                                    <ComboBox Width="180"
+                                              ItemsSource="{Binding Suppliers}"
+                                              SelectedItem="{Binding SelectedSupplierFilter}"
+                                              IsEditable="True"
+                                              Text="{Binding SelectedSupplierFilter, UpdateSourceTrigger=PropertyChanged}"
+                                              materialDesign:HintAssist.Hint="Filter by Supplier"
+                                              Style="{StaticResource MaterialDesignOutlinedComboBox}"
+                                              Margin="0,0,8,0" />
+                                    <TextBox Width="250"
                                              Text="{Binding StockLookupText, UpdateSourceTrigger=PropertyChanged}"
-                                             materialDesign:HintAssist.Hint="Scan Barcode or Type Medicine Name + Enter"
+                                             materialDesign:HintAssist.Hint="Scan Barcode or Name + Enter"
                                              Style="{StaticResource MaterialDesignOutlinedTextBox}"
                                              Margin="0,0,8,0">
                                         <TextBox.InputBindings>
                                             <KeyBinding Key="Return" Command="{Binding LookupMedicineCommand}" />
                                         </TextBox.InputBindings>
                                     </TextBox>
-                                    <Button Content="Find / Scan" Command="{Binding LookupMedicineCommand}" Style="{StaticResource MaterialDesignRaisedButton}" Margin="0,0,12,0" />
-                                    <ComboBox Width="260"
-                                              ItemsSource="{Binding Medicines}"
+                                    <Button Content="Find / Scan" Command="{Binding LookupMedicineCommand}" Style="{StaticResource MaterialDesignRaisedButton}" Margin="0,0,8,0" />
+                                    <ComboBox Width="210"
+                                              ItemsSource="{Binding FilteredStockMedicines}"
                                               SelectedItem="{Binding SelectedMedicine}"
                                               DisplayMemberPath="Name"
-                                              materialDesign:HintAssist.Hint="Or Select Medicine"
+                                              materialDesign:HintAssist.Hint="Select Medicine"
                                               Style="{StaticResource MaterialDesignOutlinedComboBox}" />
                                 </StackPanel>
 
@@ -162,7 +170,12 @@
                                 <StackPanel Grid.Column="0">
                                     <TextBox Text="{Binding MedName, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Medicine Name *" Style="{StaticResource MaterialDesignOutlinedTextBox}" Margin="0,0,0,12" />
                                     <TextBox Text="{Binding MedGeneric, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Generic Name" Style="{StaticResource MaterialDesignOutlinedTextBox}" Margin="0,0,0,12" />
-                                    <TextBox Text="{Binding MedCompany, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Brand / Supplier (e.g. GSK)" Style="{StaticResource MaterialDesignOutlinedTextBox}" Margin="0,0,0,12" />
+                                    <ComboBox ItemsSource="{Binding Suppliers}"
+                                              IsEditable="True"
+                                              Text="{Binding MedCompany, UpdateSourceTrigger=PropertyChanged}"
+                                              materialDesign:HintAssist.Hint="Supplier / Brand (Pick or Type e.g. GSK)"
+                                              Style="{StaticResource MaterialDesignOutlinedComboBox}"
+                                              Margin="0,0,0,12" />
                                     <TextBox Text="{Binding MedBarcode, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="Barcode (Scan or Type)" Style="{StaticResource MaterialDesignOutlinedTextBox}" Margin="0,0,0,12" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">

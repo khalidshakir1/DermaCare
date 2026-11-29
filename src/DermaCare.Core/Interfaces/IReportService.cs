@@ -8,23 +8,19 @@ public record ReceptionistRevenueSummary(int UserId, string ReceptionistName, de
 
 public record SupplierReportSummary(
     string SupplierName,
+    string MonthLabel,
     int BatchCount,
     int UnitsPurchased,
     decimal PurchaseCost,
-    int UnitsReturned,
-    int ExpiringOrExpiredUnits,
-    int RemainingStock);
+    int UnitsReturned);
 
 public record SupplierBatchDetail(
     DateTime PurchaseDate,
     string SupplierName,
     string MedicineName,
     string BatchNumber,
-    DateTime ExpiryDate,
-    string ExpiryStatus,
     int UnitsPurchased,
     int UnitsReturned,
-    int RemainingStock,
     decimal TotalCost);
 
 public record ClinicReportSummary(

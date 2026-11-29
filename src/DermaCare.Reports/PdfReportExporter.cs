@@ -202,5 +202,111 @@ public class PdfReportExporter
         renderer.RenderDocument();
         renderer.PdfDocument.Save(outputPath);
     }
+
+    public void ExportSupplierReport(
+        IReadOnlyList<DermaCare.Core.Interfaces.SupplierReportSummary> suppliers,
+        IReadOnlyList<DermaCare.Core.Interfaces.SupplierBatchDetail> details,
+        DateTime from,
+        DateTime to,
+        ClinicProfile clinic,
+        string outputPath)
+    {
+        var doc = new Document();
+        var section = doc.AddSection();
+
+        var header = section.AddParagraph(clinic.ClinicName);
+        header.Format.Font.Size = 18;
+        header.Format.Font.Bold = true;
+        section.AddParagraph($"{clinic.Address} | {clinic.Phone}");
+        section.AddParagraph(" ").Format.SpaceAfter = 10;
+
+        var title = section.AddParagraph($"SUPPLIER REPORT — BUYING & RETURNS ({from:dd/MM/yyyy} - {to:dd/MM/yyyy})");
+        title.Format.Font.Size = 13;
+        title.Format.Font.Bold = true;
+        title.Format.SpaceAfter = 8;
+
+        section.AddParagraph($"Total Purchase Cost: Rs. {suppliers.Sum(s => s.PurchaseCost):N2}").Format.Font.Bold = true;
+        section.AddParagraph($"Total Units Purchased: {suppliers.Sum(s => s.UnitsPurchased)} | Total Returned: {suppliers.Sum(s => s.UnitsReturned)}").Format.SpaceAfter = 10;
+
+        if (suppliers.Count > 0)
+        {
+            var sTitle = section.AddParagraph("Monthly Buying & Returns by Supplier:");
+            sTitle.Format.Font.Bold = true;
+            sTitle.Format.SpaceAfter = 4;
+
+            var sTable = section.AddTable();
+            sTable.Borders.Width = 0.5;
+            sTable.AddColumn("4.5cm");
+            sTable.AddColumn("2.5cm");
+            sTable.AddColumn("2cm");
+            sTable.AddColumn("2.5cm");
+            sTable.AddColumn("3cm");
+            sTable.AddColumn("2cm");
+
+            var hdr = sTable.AddRow();
+            hdr.Shading.Color = Colors.LightGray;
+            hdr.Cells[0].AddParagraph("Supplier").Format.Font.Bold = true;
+            hdr.Cells[1].AddParagraph("Month").Format.Font.Bold = true;
+            hdr.Cells[2].AddParagraph("Batches").Format.Font.Bold = true;
+            hdr.Cells[3].AddParagraph("Purchased").Format.Font.Bold = true;
+            hdr.Cells[4].AddParagraph("Purchase Cost").Format.Font.Bold = true;
+            hdr.Cells[5].AddParagraph("Returned").Format.Font.Bold = true;
+
+            foreach (var s in suppliers)
+            {
+                var row = sTable.AddRow();
+                row.Cells[0].AddParagraph(s.SupplierName);
+                row.Cells[1].AddParagraph(s.MonthLabel);
+                row.Cells[2].AddParagraph(s.BatchCount.ToString());
+                row.Cells[3].AddParagraph(s.UnitsPurchased.ToString());
+                row.Cells[4].AddParagraph($"Rs. {s.PurchaseCost:N0}");
+                row.Cells[5].AddParagraph(s.UnitsReturned.ToString());
+            }
+        }
+
+        if (details.Count > 0)
+        {
+            section.AddParagraph(" ").Format.SpaceAfter = 10;
+            var dTitle = section.AddParagraph("Supplier Purchase & Return Details:");
+            dTitle.Format.Font.Bold = true;
+            dTitle.Format.SpaceAfter = 4;
+
+            var dTable = section.AddTable();
+            dTable.Borders.Width = 0.5;
+            dTable.AddColumn("2.3cm");
+            dTable.AddColumn("3.2cm");
+            dTable.AddColumn("4cm");
+            dTable.AddColumn("2cm");
+            dTable.AddColumn("1.7cm");
+            dTable.AddColumn("1.6cm");
+            dTable.AddColumn("2.2cm");
+
+            var hdr = dTable.AddRow();
+            hdr.Shading.Color = Colors.LightGray;
+            hdr.Cells[0].AddParagraph("Date").Format.Font.Bold = true;
+            hdr.Cells[1].AddParagraph("Supplier").Format.Font.Bold = true;
+            hdr.Cells[2].AddParagraph("Medicine").Format.Font.Bold = true;
+            hdr.Cells[3].AddParagraph("Batch #").Format.Font.Bold = true;
+            hdr.Cells[4].AddParagraph("Bought").Format.Font.Bold = true;
+            hdr.Cells[5].AddParagraph("Return").Format.Font.Bold = true;
+            hdr.Cells[6].AddParagraph("Cost").Format.Font.Bold = true;
+
+            foreach (var d in details)
+            {
+                var row = dTable.AddRow();
+                row.Cells[0].AddParagraph(d.PurchaseDate.ToString("dd/MM/yyyy"));
+                row.Cells[1].AddParagraph(d.SupplierName);
+                row.Cells[2].AddParagraph(d.MedicineName);
+                row.Cells[3].AddParagraph(d.BatchNumber);
+                row.Cells[4].AddParagraph(d.UnitsPurchased.ToString());
+                row.Cells[5].AddParagraph(d.UnitsReturned.ToString());
+                row.Cells[6].AddParagraph($"Rs. {d.TotalCost:N0}");
+            }
+        }
+
+        var renderer = new PdfDocumentRenderer { Document = doc };
+        renderer.RenderDocument();
+        renderer.PdfDocument.Save(outputPath);
+    }
 }
 

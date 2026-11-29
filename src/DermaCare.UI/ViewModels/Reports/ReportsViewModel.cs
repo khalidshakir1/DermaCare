@@ -61,6 +61,7 @@ public class ReportsViewModel : BaseViewModel
         GenerateCommand = new RelayCommand(async () => await LoadReportAsync());
         ExportExcelCommand = new RelayCommand(ExportExcel, () => _summary is not null);
         ExportPdfCommand = new RelayCommand(async () => await ExportPdfAsync(), () => _summary is not null);
+        ExportSupplierPdfCommand = new RelayCommand(async () => await ExportSupplierPdfAsync(), () => SupplierReports.Count > 0 || SupplierBatchDetails.Count > 0);
 
         _ = LoadReportAsync();
     }
@@ -95,6 +96,7 @@ public class ReportsViewModel : BaseViewModel
     public ICommand GenerateCommand { get; }
     public ICommand ExportExcelCommand { get; }
     public ICommand ExportPdfCommand { get; }
+    public ICommand ExportSupplierPdfCommand { get; }
 
     private async Task LoadReportAsync()
     {
@@ -164,5 +166,20 @@ public class ReportsViewModel : BaseViewModel
         var clinic = await _billingService.GetClinicProfileAsync();
         _pdfExporter.ExportSummaryReport(_summary, FromDate, ToDate, clinic, dialog.FileName);
         StatusMessage = $"PDF report exported to {dialog.FileName}";
+    }
+
+    private async Task ExportSupplierPdfAsync()
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export Supplier Report PDF",
+            Filter = "PDF Files|*.pdf",
+            FileName = $"DermaCare_SupplierReport_{FromDate:yyyyMMdd}_{ToDate:yyyyMMdd}.pdf"
+        };
+
+        if (dialog.ShowDialog() != true) return;
+        var clinic = await _billingService.GetClinicProfileAsync();
+        _pdfExporter.ExportSupplierReport(SupplierReports.ToList(), SupplierBatchDetails.ToList(), FromDate, ToDate, clinic, dialog.FileName);
+        StatusMessage = $"Supplier PDF exported to {dialog.FileName}";
     }
 }

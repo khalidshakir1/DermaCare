@@ -28,6 +28,7 @@ public class InventoryViewModel : BaseViewModel
 
     // Stock In (Purchase) fields
     private string _stockLookupText = string.Empty;
+    private string? _selectedSupplierFilter;
     private string _batchNumber = string.Empty;
     private DateTime _expiryDate = DateTime.Today.AddMonths(12);
     private int _purchaseQuantity = 10;
@@ -52,6 +53,8 @@ public class InventoryViewModel : BaseViewModel
         _session = session;
 
         Medicines = new ObservableCollection<Medicine>();
+        FilteredStockMedicines = new ObservableCollection<Medicine>();
+        Suppliers = new ObservableCollection<string>();
         ExpiringBatches = new ObservableCollection<MedicineBatch>();
         Transactions = new ObservableCollection<StockTransaction>();
 
@@ -71,6 +74,8 @@ public class InventoryViewModel : BaseViewModel
     }
 
     public ObservableCollection<Medicine> Medicines { get; }
+    public ObservableCollection<Medicine> FilteredStockMedicines { get; }
+    public ObservableCollection<string> Suppliers { get; }
     public ObservableCollection<MedicineBatch> ExpiringBatches { get; }
     public ObservableCollection<StockTransaction> Transactions { get; }
 
@@ -115,6 +120,15 @@ public class InventoryViewModel : BaseViewModel
     public decimal MedSellingPrice { get => _medSellingPrice; set => SetProperty(ref _medSellingPrice, value); }
 
     public string StockLookupText { get => _stockLookupText; set => SetProperty(ref _stockLookupText, value); }
+    public string? SelectedSupplierFilter
+    {
+        get => _selectedSupplierFilter;
+        set
+        {
+            if (SetProperty(ref _selectedSupplierFilter, value))
+                RefreshFilteredStockMedicines();
+        }
+    }
     public string BatchNumber { get => _batchNumber; set => SetProperty(ref _batchNumber, value); }
     public DateTime ExpiryDate { get => _expiryDate; set => SetProperty(ref _expiryDate, value); }
     public int PurchaseQuantity { get => _purchaseQuantity; set => SetProperty(ref _purchaseQuantity, value); }
@@ -184,6 +198,34 @@ public class InventoryViewModel : BaseViewModel
 
         LowStockCount = Medicines.Count(m => m.CurrentStock <= m.MinStockLevel);
         TotalStockValue = Medicines.Sum(m => m.CurrentStock * m.PurchasePrice);
+
+        var distinctSuppliers = Medicines
+            .Select(m => m.Company?.Trim())
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(s => s)
+            .ToList();
+
+        Suppliers.Clear();
+        foreach (var s in distinctSuppliers)
+            Suppliers.Add(s!);
+
+        RefreshFilteredStockMedicines();
+    }
+
+    private void RefreshFilteredStockMedicines()
+    {
+        FilteredStockMedicines.Clear();
+        var sup = SelectedSupplierFilter?.Trim();
+        var items = string.IsNullOrWhiteSpace(sup)
+            ? Medicines
+            : Medicines.Where(m => !string.IsNullOrWhiteSpace(m.Company) && m.Company.Equals(sup, StringComparison.OrdinalIgnoreCase));
+
+        foreach (var m in items)
+            FilteredStockMedicines.Add(m);
+
+        if (SelectedMedicine is null || !FilteredStockMedicines.Contains(SelectedMedicine))
+            SelectedMedicine = FilteredStockMedicines.FirstOrDefault();
     }
 
     private async Task LookupMedicineAsync()
