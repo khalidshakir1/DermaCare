@@ -10,23 +10,49 @@ using CommunityToolkit.Mvvm.Input;
 using DermaCare.Avalonia.Helpers;
 using DermaCare.Core.Interfaces;
 using DermaCare.Core.Models;
-using DermaCare.Reports;
+using DermaCare.Data;
 
 namespace DermaCare.Avalonia.ViewModels.Billing;
+
+public class HeldBillDraft
+{
+    public string Title { get; set; } = string.Empty;
+    public int? PatientId { get; set; }
+    public string? CustomerName { get; set; }
+    public string? CustomerPhone { get; set; }
+    public string? Notes { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal DiscountPercent { get; set; }
+    public string? DiscountReason { get; set; }
+    public List<InvoiceItem> Items { get; set; } = new();
+}
 
 public class InvoiceViewModel : ViewModelBase
 {
     private readonly IBillingService _billingService;
     private readonly IInventoryService _inventoryService;
+    private readonly IPatientService _patientService;
+    private readonly ICurrentSession _session;
     private readonly IFileDialogService _fileDialogService;
-    private readonly PdfReportExporter _pdfExporter;
+    private readonly PharmacyPosStore _posStore;
+    private readonly DermaDbContext _db;
     private readonly SemaphoreSlim _loadLock = new(1, 1);
 
     private List<Invoice> _allRecentInvoices = new();
     private List<Medicine> _allMedicines = new();
+    private Dictionary<int, ItemMetadata> _itemMeta = new();
+    private AppPosSettings _settings = new();
+
+    private Patient? _selectedPatient;
     private string? _customerName;
+    private string? _customerPhone;
     private string? _billSearch;
     private string? _posScanText;
+    private bool _usePrefixSearch;
+    private bool _inStockOnly;
+    private bool _isReturnWithoutReceiptMode;
+    private string _returnReason = string.Empty;
+
     private ServiceItem? _selectedService;
     private Medicine? _selectedMedicine;
     private int _serviceQuantity = 1;
@@ -49,27 +75,42 @@ public class InvoiceViewModel : ViewModelBase
     private Invoice? _selectedInvoice;
     private string? _statusMessage;
     private int? _preselectedPatientId;
+    private decimal? _lastCashTendered;
+    private string? _lastCustomerPhone;
+    private int _holdCounter = 1;
 
     private readonly RelayCommand _applyItemDiscountCommand;
     private readonly AsyncRelayCommand _recordPaymentCommand;
     private readonly AsyncRelayCommand _printBillCommand;
+    private readonly AsyncRelayCommand _directPrintBillCommand;
     private readonly AsyncRelayCommand _exportPdfCommand;
+    private readonly RelayCommand _copyRepeatBillCommand;
+    private readonly AsyncRelayCommand _returnSelectedBillCommand;
 
     public InvoiceViewModel(
         IBillingService billingService,
         IInventoryService inventoryService,
+        IPatientService patientService,
+        ICurrentSession session,
         IFileDialogService fileDialogService,
-        PdfReportExporter pdfExporter)
+        PharmacyPosStore posStore,
+        DermaDbContext db)
     {
         _billingService = billingService;
         _inventoryService = inventoryService;
+        _patientService = patientService;
+        _session = session;
         _fileDialogService = fileDialogService;
-        _pdfExporter = pdfExporter;
+        _posStore = posStore;
+        _db = db;
 
+        Patients = new ObservableCollection<Patient>();
         Services = new ObservableCollection<ServiceItem>();
         Medicines = new ObservableCollection<Medicine>();
         LineItems = new ObservableCollection<InvoiceItem>();
         Invoices = new ObservableCollection<Invoice>();
+        HeldBills = new ObservableCollection<HeldBillDraft>();
+        ReturnLines = new ObservableCollection<SaleReturnLine>();
         PaymentMethods = new[]
         {
             PaymentMethod.Cash,
@@ -83,8 +124,16 @@ public class InvoiceViewModel : ViewModelBase
         AddServiceCommand = new RelayCommand(AddService);
         AddMedicineCommand = new RelayCommand(AddMedicine);
         ScanOrSearchMedicineCommand = new RelayCommand(ScanOrSearchMedicine);
+        SelectNextSearchResultCommand = new RelayCommand(() => MoveSearchSelection(1));
+        SelectPrevSearchResultCommand = new RelayCommand(() => MoveSearchSelection(-1));
         AddCustomItemCommand = new RelayCommand(AddCustomItem);
+        IncrementLineItemCommand = new RelayCommand<InvoiceItem?>(IncrementLineItem);
+        DecrementLineItemCommand = new RelayCommand<InvoiceItem?>(DecrementLineItem);
+        ApplyFullPackCommand = new RelayCommand(ApplyFullPackToSelectedOrLast);
         RemoveLineItemCommand = new RelayCommand<InvoiceItem?>(RemoveLineItem);
+        ClearBillCommand = new RelayCommand(ClearDraft);
+        HoldCurrentBillCommand = new RelayCommand(HoldCurrentBill);
+        ResumeHeldBillCommand = new RelayCommand<HeldBillDraft?>(ResumeHeldBill);
         _applyItemDiscountCommand = new RelayCommand(ApplyItemDiscount, () => SelectedLineItem is not null);
         ApplyFullDiscountCommand = new RelayCommand(() =>
         {
@@ -104,7 +153,8 @@ public class InvoiceViewModel : ViewModelBase
             }
         });
         FillInitialFullCommand = new RelayCommand(() => InitialPaymentAmount = DraftTotal);
-        CreateInvoiceCommand = new AsyncRelayCommand(CreateInvoiceAsync);
+        CreateInvoiceCommand = new AsyncRelayCommand(() => CreateInvoiceAsync(payFullNow: false));
+        PayFullAndCreateCommand = new AsyncRelayCommand(() => CreateInvoiceAsync(payFullNow: true));
         FillBalanceCommand = new RelayCommand(() =>
         {
             if (SelectedInvoice is not null)
@@ -112,19 +162,43 @@ public class InvoiceViewModel : ViewModelBase
         });
         _recordPaymentCommand = new AsyncRelayCommand(RecordPaymentAsync, () => SelectedInvoice is not null);
         _printBillCommand = new AsyncRelayCommand(PrintBillAsync, () => SelectedInvoice is not null);
+        _directPrintBillCommand = new AsyncRelayCommand(DirectPrintBillAsync, () => SelectedInvoice is not null);
         _exportPdfCommand = new AsyncRelayCommand(ExportInvoicePdfAsync, () => SelectedInvoice is not null);
+        _copyRepeatBillCommand = new RelayCommand(CopySelectedBillToDraft, () => SelectedInvoice is not null);
+        _returnSelectedBillCommand = new AsyncRelayCommand(ReturnSelectedBillFullAsync, () => SelectedInvoice is not null);
         RefreshCommand = new AsyncRelayCommand(InitializeAsync);
 
         _ = InitializeAsync();
     }
 
+    public ObservableCollection<Patient> Patients { get; }
     public ObservableCollection<ServiceItem> Services { get; }
     public ObservableCollection<Medicine> Medicines { get; }
     public ObservableCollection<InvoiceItem> LineItems { get; }
     public ObservableCollection<Invoice> Invoices { get; }
+    public ObservableCollection<HeldBillDraft> HeldBills { get; }
+    public ObservableCollection<SaleReturnLine> ReturnLines { get; }
     public IReadOnlyList<PaymentMethod> PaymentMethods { get; }
 
+    public bool IsAdmin => _session.IsAdmin;
+    public bool HasHeldBills => HeldBills.Count > 0;
+
+    public Patient? SelectedPatient
+    {
+        get => _selectedPatient;
+        set
+        {
+            if (SetProperty(ref _selectedPatient, value) && value is not null)
+            {
+                _preselectedPatientId = value.PatientId;
+                CustomerName = value.FullName;
+                CustomerPhone = value.Phone;
+            }
+        }
+    }
+
     public string? CustomerName { get => _customerName; set => SetProperty(ref _customerName, value); }
+    public string? CustomerPhone { get => _customerPhone; set => SetProperty(ref _customerPhone, value); }
 
     public string? BillSearch
     {
@@ -146,6 +220,39 @@ public class InvoiceViewModel : ViewModelBase
         }
     }
 
+    public bool UsePrefixSearch
+    {
+        get => _usePrefixSearch;
+        set
+        {
+            if (SetProperty(ref _usePrefixSearch, value))
+                FilterMedicines();
+        }
+    }
+
+    public bool InStockOnly
+    {
+        get => _inStockOnly;
+        set
+        {
+            if (SetProperty(ref _inStockOnly, value))
+                FilterMedicines();
+        }
+    }
+
+    public bool IsReturnWithoutReceiptMode
+    {
+        get => _isReturnWithoutReceiptMode;
+        set
+        {
+            if (SetProperty(ref _isReturnWithoutReceiptMode, value))
+                OnPropertyChanged(nameof(PrimaryCheckoutText));
+        }
+    }
+
+    public string PrimaryCheckoutText => IsReturnWithoutReceiptMode ? "Process Receipt-less Return" : "Pay Full & Slip (F12)";
+    public string ReturnReason { get => _returnReason; set => SetProperty(ref _returnReason, value); }
+
     public ServiceItem? SelectedService { get => _selectedService; set => SetProperty(ref _selectedService, value); }
     public Medicine? SelectedMedicine { get => _selectedMedicine; set => SetProperty(ref _selectedMedicine, value); }
     public int ServiceQuantity { get => _serviceQuantity; set => SetProperty(ref _serviceQuantity, value); }
@@ -162,7 +269,7 @@ public class InvoiceViewModel : ViewModelBase
         set
         {
             if (SetProperty(ref _discountAmount, value))
-                OnPropertyChanged(nameof(DraftTotal));
+                NotifyTotalsChanged();
         }
     }
 
@@ -172,7 +279,7 @@ public class InvoiceViewModel : ViewModelBase
         set
         {
             if (SetProperty(ref _discountPercent, value))
-                OnPropertyChanged(nameof(DraftTotal));
+                NotifyTotalsChanged();
         }
     }
 
@@ -197,7 +304,17 @@ public class InvoiceViewModel : ViewModelBase
 
     public decimal ItemDiscountAmount { get => _itemDiscountAmount; set => SetProperty(ref _itemDiscountAmount, value); }
     public decimal ItemDiscountPercent { get => _itemDiscountPercent; set => SetProperty(ref _itemDiscountPercent, value); }
-    public decimal InitialPaymentAmount { get => _initialPaymentAmount; set => SetProperty(ref _initialPaymentAmount, value); }
+
+    public decimal InitialPaymentAmount
+    {
+        get => _initialPaymentAmount;
+        set
+        {
+            if (SetProperty(ref _initialPaymentAmount, value))
+                OnPropertyChanged(nameof(LiveBalanceText));
+        }
+    }
+
     public PaymentMethod InitialPaymentMethod { get => _initialPaymentMethod; set => SetProperty(ref _initialPaymentMethod, value); }
     public decimal PaymentAmount { get => _paymentAmount; set => SetProperty(ref _paymentAmount, value); }
     public PaymentMethod PaymentMethod { get => _paymentMethod; set => SetProperty(ref _paymentMethod, value); }
@@ -211,7 +328,10 @@ public class InvoiceViewModel : ViewModelBase
             {
                 _recordPaymentCommand.NotifyCanExecuteChanged();
                 _printBillCommand.NotifyCanExecuteChanged();
+                _directPrintBillCommand.NotifyCanExecuteChanged();
                 _exportPdfCommand.NotifyCanExecuteChanged();
+                _copyRepeatBillCommand.NotifyCanExecuteChanged();
+                _returnSelectedBillCommand.NotifyCanExecuteChanged();
                 if (value is not null)
                     PaymentAmount = value.BalanceDue;
             }
@@ -231,6 +351,39 @@ public class InvoiceViewModel : ViewModelBase
         }
     }
 
+    public decimal DraftCost
+    {
+        get
+        {
+            decimal cost = 0m;
+            foreach (var item in LineItems.Where(i => i.MedicineId.HasValue))
+            {
+                var med = _allMedicines.FirstOrDefault(m => m.MedicineId == item.MedicineId!.Value);
+                if (med is null) continue;
+                var unitCost = _itemMeta.TryGetValue(med.MedicineId, out var meta) && meta.AverageCost > 0
+                    ? meta.AverageCost
+                    : med.PurchasePrice;
+                cost += unitCost * item.Quantity;
+            }
+            return cost;
+        }
+    }
+
+    public decimal DraftProfit => DraftTotal - DraftCost;
+    public string ProfitMarginText => DraftTotal > 0
+        ? $"Est. Profit: Rs. {DraftProfit:N0} ({(DraftProfit / DraftTotal * 100m):N1}%)"
+        : "Est. Profit: Rs. 0";
+
+    public string LiveBalanceText
+    {
+        get
+        {
+            if (InitialPaymentAmount > DraftTotal)
+                return $"Change Due: Rs. {InitialPaymentAmount - DraftTotal:N2}";
+            return $"Balance Due: Rs. {Math.Max(0m, DraftTotal - InitialPaymentAmount):N2}";
+        }
+    }
+
     public string? StatusMessage
     {
         get => _statusMessage;
@@ -241,17 +394,29 @@ public class InvoiceViewModel : ViewModelBase
     public ICommand AddServiceCommand { get; }
     public ICommand AddMedicineCommand { get; }
     public ICommand ScanOrSearchMedicineCommand { get; }
+    public ICommand SelectNextSearchResultCommand { get; }
+    public ICommand SelectPrevSearchResultCommand { get; }
     public ICommand AddCustomItemCommand { get; }
+    public ICommand IncrementLineItemCommand { get; }
+    public ICommand DecrementLineItemCommand { get; }
+    public ICommand ApplyFullPackCommand { get; }
     public ICommand RemoveLineItemCommand { get; }
+    public ICommand ClearBillCommand { get; }
+    public ICommand HoldCurrentBillCommand { get; }
+    public ICommand ResumeHeldBillCommand { get; }
     public ICommand ApplyItemDiscountCommand => _applyItemDiscountCommand;
     public ICommand ApplyFullDiscountCommand { get; }
     public ICommand ApplyPercentPresetCommand { get; }
     public ICommand FillInitialFullCommand { get; }
     public ICommand CreateInvoiceCommand { get; }
+    public ICommand PayFullAndCreateCommand { get; }
     public ICommand FillBalanceCommand { get; }
     public ICommand RecordPaymentCommand => _recordPaymentCommand;
     public ICommand PrintBillCommand => _printBillCommand;
+    public ICommand DirectPrintBillCommand => _directPrintBillCommand;
     public ICommand ExportPdfCommand => _exportPdfCommand;
+    public ICommand CopyRepeatBillCommand => _copyRepeatBillCommand;
+    public ICommand ReturnSelectedBillCommand => _returnSelectedBillCommand;
     public ICommand RefreshCommand { get; }
 
     public void PreselectCustomer(string? customerName, int? patientId = null)
@@ -260,17 +425,37 @@ public class InvoiceViewModel : ViewModelBase
         _preselectedPatientId = patientId;
     }
 
+    private void NotifyTotalsChanged()
+    {
+        OnPropertyChanged(nameof(DraftSubtotal));
+        OnPropertyChanged(nameof(DraftTotal));
+        OnPropertyChanged(nameof(LiveBalanceText));
+        OnPropertyChanged(nameof(ProfitMarginText));
+    }
+
     private async Task InitializeAsync()
     {
         if (!await _loadLock.WaitAsync(0)) return;
         try
         {
+            _settings = _posStore.GetSettings();
+            _itemMeta = _posStore.GetAllItemMetadata();
+
             var services = await _billingService.GetActiveServicesAsync();
             var medicines = (await _inventoryService.GetMedicinesAsync()).ToList();
+            var patients = await _patientService.SearchAsync(string.Empty, includeInactive: false);
             var recent = (await _billingService.GetRecentInvoicesAsync(100)).ToList();
 
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
+                _usePrefixSearch = _settings.SearchMatchMode == SearchMatchMode.Prefix;
+                _inStockOnly = _settings.ShowOnlyInStockInPos;
+                OnPropertyChanged(nameof(UsePrefixSearch));
+                OnPropertyChanged(nameof(InStockOnly));
+
+                Patients.Clear();
+                foreach (var pt in patients) Patients.Add(pt);
+
                 Services.Clear();
                 foreach (var s in services) Services.Add(s);
                 SelectedService = Services.FirstOrDefault();
@@ -288,18 +473,38 @@ public class InvoiceViewModel : ViewModelBase
         }
     }
 
+    private void MoveSearchSelection(int delta)
+    {
+        if (Medicines.Count == 0) return;
+        var idx = SelectedMedicine is null ? -1 : Medicines.IndexOf(SelectedMedicine);
+        var next = Math.Clamp(idx + delta, 0, Medicines.Count - 1);
+        SelectedMedicine = Medicines[next];
+    }
+
     private void FilterMedicines()
     {
         var prevId = SelectedMedicine?.MedicineId;
         Medicines.Clear();
         var q = PosScanText?.Trim();
+
+        IEnumerable<Medicine> source = _allMedicines;
+        if (InStockOnly)
+            source = source.Where(m => m.CurrentStock > 0);
+
+        var cmp = StringComparison.OrdinalIgnoreCase;
         var matches = string.IsNullOrWhiteSpace(q)
-            ? _allMedicines
-            : _allMedicines.Where(m =>
-                m.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                (!string.IsNullOrWhiteSpace(m.Barcode) && m.Barcode.Contains(q, StringComparison.OrdinalIgnoreCase)) ||
-                (!string.IsNullOrWhiteSpace(m.GenericName) && m.GenericName.Contains(q, StringComparison.OrdinalIgnoreCase)) ||
-                (!string.IsNullOrWhiteSpace(m.Company) && m.Company.Contains(q, StringComparison.OrdinalIgnoreCase)));
+            ? source
+            : source.Where(m => UsePrefixSearch
+                ? m.Name.StartsWith(q, cmp) ||
+                  (!string.IsNullOrWhiteSpace(m.GenericName) && m.GenericName.StartsWith(q, cmp)) ||
+                  (!string.IsNullOrWhiteSpace(m.Company) && m.Company.StartsWith(q, cmp)) ||
+                  (!string.IsNullOrWhiteSpace(m.Category) && m.Category.StartsWith(q, cmp)) ||
+                  (!string.IsNullOrWhiteSpace(m.Barcode) && m.Barcode.StartsWith(q, cmp))
+                : m.Name.Contains(q, cmp) ||
+                  (!string.IsNullOrWhiteSpace(m.Barcode) && m.Barcode.Contains(q, cmp)) ||
+                  (!string.IsNullOrWhiteSpace(m.GenericName) && m.GenericName.Contains(q, cmp)) ||
+                  (!string.IsNullOrWhiteSpace(m.Category) && m.Category.Contains(q, cmp)) ||
+                  (!string.IsNullOrWhiteSpace(m.Company) && m.Company.Contains(q, cmp)));
 
         foreach (var m in matches)
             Medicines.Add(m);
@@ -310,29 +515,35 @@ public class InvoiceViewModel : ViewModelBase
     private void ScanOrSearchMedicine()
     {
         var query = PosScanText?.Trim();
-        if (string.IsNullOrWhiteSpace(query)) return;
+        Medicine? target = null;
 
-        var exactBarcode = _allMedicines.FirstOrDefault(m =>
-            !string.IsNullOrWhiteSpace(m.Barcode) &&
-            m.Barcode.Equals(query, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            target = _allMedicines.FirstOrDefault(m =>
+                !string.IsNullOrWhiteSpace(m.Barcode) &&
+                m.Barcode.Equals(query, StringComparison.OrdinalIgnoreCase));
+        }
 
-        var target = exactBarcode;
-        if (target is null && Medicines.Count == 1)
-            target = Medicines[0];
-        else if (target is null)
-            target = _allMedicines.FirstOrDefault(m => m.Name.Equals(query, StringComparison.OrdinalIgnoreCase));
+        target ??= SelectedMedicine ?? (Medicines.Count == 1 ? Medicines[0] : null);
 
         if (target is null)
         {
             StatusMessage = Medicines.Count > 0
-                ? $"Found {Medicines.Count} matches — select one from Medicine tab."
+                ? $"Found {Medicines.Count} matches — use Up/Down arrows and Enter."
                 : $"No medicine found for '{query}'.";
             return;
         }
 
+        AddOrIncrementMedicine(target, 1);
+        PosScanText = string.Empty;
+    }
+
+    private void AddOrIncrementMedicine(Medicine target, int qtyToAdd)
+    {
         var existing = LineItems.FirstOrDefault(i => i.MedicineId == target.MedicineId);
-        var nextQty = (existing?.Quantity ?? 0) + 1;
-        if (target.CurrentStock < nextQty)
+        var nextQty = (existing?.Quantity ?? 0) + qtyToAdd;
+
+        if (!IsReturnWithoutReceiptMode && target.CurrentStock < nextQty)
         {
             StatusMessage = $"Insufficient stock for {target.Name} (Available: {target.CurrentStock}).";
             return;
@@ -343,23 +554,116 @@ public class InvoiceViewModel : ViewModelBase
             existing.Quantity = nextQty;
             var idx = LineItems.IndexOf(existing);
             if (idx >= 0) LineItems[idx] = existing;
+            SelectedLineItem = existing;
         }
         else
         {
-            LineItems.Add(new InvoiceItem
+            var item = new InvoiceItem
             {
                 ItemType = BillItemType.Medicine,
                 MedicineId = target.MedicineId,
                 Description = target.Name,
-                Quantity = 1,
+                Quantity = qtyToAdd,
                 UnitPrice = target.SellingPrice
-            });
+            };
+            LineItems.Add(item);
+            SelectedLineItem = item;
         }
 
-        PosScanText = string.Empty;
-        StatusMessage = $"Added {target.Name} (Rs. {target.SellingPrice:N0}).";
-        OnPropertyChanged(nameof(DraftSubtotal));
-        OnPropertyChanged(nameof(DraftTotal));
+        var packSize = _itemMeta.TryGetValue(target.MedicineId, out var meta) ? meta.PackSize : 1;
+        var remaining = target.CurrentStock - nextQty;
+        var packInfo = packSize > 1 ? $" | Pack={packSize}" : string.Empty;
+        StatusMessage = !IsReturnWithoutReceiptMode && remaining <= target.MinStockLevel
+            ? $"Added {target.Name} (Low stock: {remaining} left{packInfo})."
+            : $"Added {target.Name} (Rs. {target.SellingPrice:N0}{packInfo}).";
+
+        NotifyTotalsChanged();
+    }
+
+    private void ApplyFullPackToSelectedOrLast()
+    {
+        var targetItem = SelectedLineItem ?? LineItems.LastOrDefault(i => i.MedicineId.HasValue);
+        if (targetItem?.MedicineId is null) return;
+
+        var med = _allMedicines.FirstOrDefault(m => m.MedicineId == targetItem.MedicineId.Value);
+        if (med is null) return;
+
+        var packSize = _itemMeta.TryGetValue(med.MedicineId, out var meta) ? Math.Max(1, meta.PackSize) : 1;
+        if (!IsReturnWithoutReceiptMode && med.CurrentStock < packSize)
+        {
+            StatusMessage = $"Insufficient stock for full pack ({packSize} needed, {med.CurrentStock} available).";
+            return;
+        }
+
+        targetItem.Quantity = packSize;
+        var idx = LineItems.IndexOf(targetItem);
+        if (idx >= 0) LineItems[idx] = targetItem;
+        StatusMessage = $"Set {med.Name} quantity to 1 full pack ({packSize} units).";
+        NotifyTotalsChanged();
+    }
+
+    private void HoldCurrentBill()
+    {
+        if (LineItems.Count == 0)
+        {
+            StatusMessage = "Add items before holding a bill.";
+            return;
+        }
+
+        var title = string.IsNullOrWhiteSpace(CustomerName)
+            ? $"Hold #{_holdCounter++} ({LineItems.Count})"
+            : $"{CustomerName.Trim()} ({LineItems.Count})";
+
+        HeldBills.Add(new HeldBillDraft
+        {
+            Title = title,
+            PatientId = _preselectedPatientId,
+            CustomerName = CustomerName,
+            CustomerPhone = CustomerPhone,
+            Notes = Notes,
+            DiscountAmount = DiscountAmount,
+            DiscountPercent = DiscountPercent,
+            DiscountReason = DiscountReason,
+            Items = LineItems.Select(i => new InvoiceItem
+            {
+                ItemType = i.ItemType,
+                ServiceId = i.ServiceId,
+                MedicineId = i.MedicineId,
+                Description = i.Description,
+                Quantity = i.Quantity,
+                UnitPrice = i.UnitPrice,
+                DiscountAmount = i.DiscountAmount,
+                DiscountPercent = i.DiscountPercent
+            }).ToList()
+        });
+
+        OnPropertyChanged(nameof(HasHeldBills));
+        ClearDraft();
+        StatusMessage = $"Bill held as '{title}'.";
+    }
+
+    private void ResumeHeldBill(HeldBillDraft? draft)
+    {
+        if (draft is null) return;
+        if (LineItems.Count > 0)
+            HoldCurrentBill();
+
+        HeldBills.Remove(draft);
+        OnPropertyChanged(nameof(HasHeldBills));
+
+        _preselectedPatientId = draft.PatientId;
+        CustomerName = draft.CustomerName;
+        CustomerPhone = draft.CustomerPhone;
+        Notes = draft.Notes;
+        DiscountAmount = draft.DiscountAmount;
+        DiscountPercent = draft.DiscountPercent;
+        DiscountReason = draft.DiscountReason;
+        LineItems.Clear();
+        foreach (var item in draft.Items)
+            LineItems.Add(item);
+
+        NotifyTotalsChanged();
+        StatusMessage = $"Resumed held bill '{draft.Title}'.";
     }
 
     private async Task LoadRecentInvoicesAsync()
@@ -395,8 +699,7 @@ public class InvoiceViewModel : ViewModelBase
             Quantity = 1,
             UnitPrice = ConsultationFee
         });
-        OnPropertyChanged(nameof(DraftSubtotal));
-        OnPropertyChanged(nameof(DraftTotal));
+        NotifyTotalsChanged();
     }
 
     private void AddService()
@@ -410,30 +713,13 @@ public class InvoiceViewModel : ViewModelBase
             Quantity = ServiceQuantity,
             UnitPrice = SelectedService.DefaultPrice
         });
-        OnPropertyChanged(nameof(DraftSubtotal));
-        OnPropertyChanged(nameof(DraftTotal));
+        NotifyTotalsChanged();
     }
 
     private void AddMedicine()
     {
         if (SelectedMedicine is null || MedicineQuantity <= 0) return;
-        if (SelectedMedicine.CurrentStock < MedicineQuantity)
-        {
-            StatusMessage = $"Insufficient stock for {SelectedMedicine.Name} (Available: {SelectedMedicine.CurrentStock}).";
-            return;
-        }
-
-        LineItems.Add(new InvoiceItem
-        {
-            ItemType = BillItemType.Medicine,
-            MedicineId = SelectedMedicine.MedicineId,
-            Description = SelectedMedicine.Name,
-            Quantity = MedicineQuantity,
-            UnitPrice = SelectedMedicine.SellingPrice
-        });
-        StatusMessage = null;
-        OnPropertyChanged(nameof(DraftSubtotal));
-        OnPropertyChanged(nameof(DraftTotal));
+        AddOrIncrementMedicine(SelectedMedicine, MedicineQuantity);
     }
 
     private void AddCustomItem()
@@ -455,24 +741,69 @@ public class InvoiceViewModel : ViewModelBase
         CustomPrice = 0m;
         CustomQuantity = 1;
         StatusMessage = null;
-        OnPropertyChanged(nameof(DraftSubtotal));
-        OnPropertyChanged(nameof(DraftTotal));
+        NotifyTotalsChanged();
+    }
+
+    private void IncrementLineItem(InvoiceItem? item)
+    {
+        if (item is null) return;
+        if (!IsReturnWithoutReceiptMode && item.MedicineId.HasValue)
+        {
+            var med = _allMedicines.FirstOrDefault(m => m.MedicineId == item.MedicineId.Value);
+            if (med is not null && med.CurrentStock < item.Quantity + 1)
+            {
+                StatusMessage = $"Insufficient stock for {med.Name} (Available: {med.CurrentStock}).";
+                return;
+            }
+        }
+
+        item.Quantity += 1;
+        var idx = LineItems.IndexOf(item);
+        if (idx >= 0) LineItems[idx] = item;
+        NotifyTotalsChanged();
+    }
+
+    private void DecrementLineItem(InvoiceItem? item)
+    {
+        if (item is null) return;
+        if (item.Quantity <= 1)
+        {
+            RemoveLineItem(item);
+            return;
+        }
+
+        item.Quantity -= 1;
+        var idx = LineItems.IndexOf(item);
+        if (idx >= 0) LineItems[idx] = item;
+        NotifyTotalsChanged();
     }
 
     private void RemoveLineItem(InvoiceItem? item)
     {
         if (item is not null && LineItems.Remove(item))
-        {
-            OnPropertyChanged(nameof(DraftSubtotal));
-            OnPropertyChanged(nameof(DraftTotal));
-        }
+            NotifyTotalsChanged();
     }
 
     private void ApplyItemDiscount()
     {
         if (SelectedLineItem is null) return;
-        SelectedLineItem.DiscountAmount = Math.Max(0m, ItemDiscountAmount);
-        SelectedLineItem.DiscountPercent = Math.Clamp(ItemDiscountPercent, 0m, 100m);
+        var requestedAmt = Math.Max(0m, ItemDiscountAmount);
+        var requestedPct = Math.Clamp(ItemDiscountPercent, 0m, 100m);
+
+        if (SelectedLineItem.MedicineId.HasValue && _itemMeta.TryGetValue(SelectedLineItem.MedicineId.Value, out var meta))
+        {
+            var effectivePct = SelectedLineItem.GrossTotal > 0
+                ? ((requestedAmt + (SelectedLineItem.GrossTotal * requestedPct / 100m)) / SelectedLineItem.GrossTotal) * 100m
+                : 0m;
+            if (effectivePct > meta.MaxDiscountPercent)
+            {
+                StatusMessage = $"Discount exceeds max allowed ({meta.MaxDiscountPercent:N0}%) for {SelectedLineItem.Description}.";
+                return;
+            }
+        }
+
+        SelectedLineItem.DiscountAmount = requestedAmt;
+        SelectedLineItem.DiscountPercent = requestedPct;
 
         var idx = LineItems.IndexOf(SelectedLineItem);
         if (idx >= 0)
@@ -482,72 +813,278 @@ public class InvoiceViewModel : ViewModelBase
             SelectedLineItem = updated;
         }
 
-        OnPropertyChanged(nameof(DraftSubtotal));
-        OnPropertyChanged(nameof(DraftTotal));
+        NotifyTotalsChanged();
     }
 
-    private async Task CreateInvoiceAsync()
+    private void ClearDraft()
     {
-        var result = await _billingService.CreateInvoiceAsync(
-            _preselectedPatientId,
-            null,
-            LineItems.ToList(),
-            Notes,
-            InitialPaymentAmount,
-            InitialPaymentMethod,
-            DiscountAmount,
-            DiscountPercent,
-            DiscountReason,
-            CustomerName);
+        LineItems.Clear();
+        SelectedPatient = null;
+        CustomerName = string.Empty;
+        CustomerPhone = string.Empty;
+        _preselectedPatientId = null;
+        Notes = string.Empty;
+        DiscountAmount = 0m;
+        DiscountPercent = 0m;
+        DiscountReason = string.Empty;
+        InitialPaymentAmount = 0m;
+        StatusMessage = null;
+        NotifyTotalsChanged();
+    }
 
-        if (!result.Success)
+    private async Task CreateInvoiceAsync(bool payFullNow)
+    {
+        try
         {
-            await Dispatcher.UIThread.InvokeAsync(() => StatusMessage = result.ErrorMessage);
-            return;
+            if (LineItems.Count == 0)
+            {
+                StatusMessage = "Add at least one item before saving.";
+                return;
+            }
+
+            if (IsReturnWithoutReceiptMode)
+            {
+                var retLines = LineItems
+                    .Where(i => i.MedicineId.HasValue)
+                    .Select(i => new SaleReturnLine
+                    {
+                        MedicineId = i.MedicineId!.Value,
+                        Description = i.Description,
+                        SoldQuantity = i.Quantity,
+                        ReturnQuantity = i.Quantity,
+                        UnitPrice = i.UnitPrice
+                    })
+                    .ToList();
+
+                if (retLines.Count == 0)
+                {
+                    StatusMessage = "Receipt-less return requires at least one medicine item.";
+                    return;
+                }
+
+                var retRes = await _posStore.ProcessSaleReturnAsync(
+                    _db,
+                    null,
+                    string.Empty,
+                    isReceiptless: true,
+                    retLines,
+                    string.IsNullOrWhiteSpace(ReturnReason) ? "Walk-in return without receipt" : ReturnReason,
+                    _session.CurrentUser?.UserId ?? 0);
+
+                if (!retRes.Success)
+                {
+                    StatusMessage = retRes.ErrorMessage;
+                    return;
+                }
+
+                _allMedicines = (await _inventoryService.GetMedicinesAsync()).ToList();
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    ClearDraft();
+                    IsReturnWithoutReceiptMode = false;
+                    ReturnReason = string.Empty;
+                    FilterMedicines();
+                    StatusMessage = $"Receipt-less return {retRes.Data} processed and stock restored.";
+                });
+                return;
+            }
+
+            // Below-cost guardrail check
+            if (!_settings.AllowBelowCostSale && DraftTotal < DraftCost)
+            {
+                StatusMessage = $"Blocked: Net Total (Rs. {DraftTotal:N0}) is below cost (Rs. {DraftCost:N0}). Enable 'Allow Below-Cost Sale' in Settings to override.";
+                return;
+            }
+
+            if (payFullNow)
+                InitialPaymentAmount = DraftTotal;
+
+            var cashTendered = InitialPaymentAmount;
+            var paymentToRecord = Math.Min(cashTendered, DraftTotal);
+            var phone = CustomerPhone?.Trim();
+
+            var result = await _billingService.CreateInvoiceAsync(
+                _preselectedPatientId,
+                null,
+                LineItems.ToList(),
+                Notes,
+                paymentToRecord,
+                InitialPaymentMethod,
+                DiscountAmount,
+                DiscountPercent,
+                DiscountReason,
+                CustomerName);
+
+            if (!result.Success || result.Data is null)
+            {
+                await Dispatcher.UIThread.InvokeAsync(() => StatusMessage = result.ErrorMessage);
+                return;
+            }
+
+            _lastCashTendered = cashTendered;
+            _lastCustomerPhone = phone;
+            _allMedicines = (await _inventoryService.GetMedicinesAsync()).ToList();
+
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                ClearDraft();
+                StatusMessage = $"Bill {result.Data.BillNumber} created ({result.Data.Status}).";
+                FilterMedicines();
+            });
+
+            await LoadRecentInvoicesAsync();
+            await Dispatcher.UIThread.InvokeAsync(() =>
+                SelectedInvoice = Invoices.FirstOrDefault(i => i.InvoiceId == result.Data.InvoiceId));
+
+            var clinic = await _billingService.GetClinicProfileAsync();
+            var slipInvoice = SelectedInvoice ?? result.Data;
+            await ReceiptPrintHelper.ShowBillSlipAsync(
+                slipInvoice,
+                clinic,
+                _session.CurrentUser?.FullName,
+                phone,
+                cashTendered,
+                _fileDialogService);
+        }
+        catch (Exception ex)
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => StatusMessage = $"Could not create bill: {ex.Message}");
+        }
+    }
+
+    private void CopySelectedBillToDraft()
+    {
+        if (SelectedInvoice is null) return;
+        ClearDraft();
+        _preselectedPatientId = SelectedInvoice.PatientId;
+        CustomerName = SelectedInvoice.CustomerName ?? SelectedInvoice.Patient?.FullName;
+        CustomerPhone = SelectedInvoice.Patient?.Phone;
+        Notes = $"Repeat of {SelectedInvoice.BillNumber}";
+
+        foreach (var item in SelectedInvoice.Items)
+        {
+            LineItems.Add(new InvoiceItem
+            {
+                ItemType = item.ItemType,
+                ServiceId = item.ServiceId,
+                MedicineId = item.MedicineId,
+                Description = item.Description,
+                Quantity = item.Quantity,
+                UnitPrice = item.UnitPrice
+            });
         }
 
-        _allMedicines = (await _inventoryService.GetMedicinesAsync()).ToList();
+        NotifyTotalsChanged();
+        StatusMessage = $"Cloned items from {SelectedInvoice.BillNumber} into new draft.";
+    }
 
-        await Dispatcher.UIThread.InvokeAsync(() =>
+    private async Task ReturnSelectedBillFullAsync()
+    {
+        if (SelectedInvoice is null) return;
+        try
         {
-            LineItems.Clear();
-            CustomerName = string.Empty;
-            _preselectedPatientId = null;
-            Notes = string.Empty;
-            DiscountAmount = 0m;
-            DiscountPercent = 0m;
-            DiscountReason = string.Empty;
-            InitialPaymentAmount = 0m;
-            OnPropertyChanged(nameof(DraftSubtotal));
-            OnPropertyChanged(nameof(DraftTotal));
-            StatusMessage = $"Bill {result.Data?.BillNumber} created ({result.Data?.Status}).";
-            FilterMedicines();
-        });
+            var retLines = SelectedInvoice.Items
+                .Where(i => i.MedicineId.HasValue)
+                .Select(i => new SaleReturnLine
+                {
+                    MedicineId = i.MedicineId!.Value,
+                    Description = i.Description,
+                    SoldQuantity = i.Quantity,
+                    ReturnQuantity = i.Quantity,
+                    UnitPrice = i.UnitPrice
+                })
+                .ToList();
 
-        await LoadRecentInvoicesAsync();
-        await Dispatcher.UIThread.InvokeAsync(() =>
-            SelectedInvoice = Invoices.FirstOrDefault(i => i.InvoiceId == result.Data?.InvoiceId));
+            if (retLines.Count == 0)
+            {
+                StatusMessage = $"Bill {SelectedInvoice.BillNumber} has no medicine items to return.";
+                return;
+            }
+
+            var res = await _posStore.ProcessSaleReturnAsync(
+                _db,
+                SelectedInvoice.InvoiceId,
+                SelectedInvoice.BillNumber,
+                isReceiptless: false,
+                retLines,
+                string.IsNullOrWhiteSpace(ReturnReason) ? "Returned by customer" : ReturnReason,
+                _session.CurrentUser?.UserId ?? 0);
+
+            if (!res.Success)
+            {
+                StatusMessage = res.ErrorMessage;
+                return;
+            }
+
+            _allMedicines = (await _inventoryService.GetMedicinesAsync()).ToList();
+            FilterMedicines();
+            StatusMessage = $"Return {res.Data} processed for {SelectedInvoice.BillNumber}; stock restored.";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not process return: {ex.Message}";
+        }
     }
 
     private async Task RecordPaymentAsync()
     {
         if (SelectedInvoice is null) return;
-        var targetId = SelectedInvoice.InvoiceId;
-        var billNumber = SelectedInvoice.BillNumber;
-        var result = await _billingService.RecordPaymentAsync(targetId, PaymentAmount, PaymentMethod);
-        await Dispatcher.UIThread.InvokeAsync(() =>
-            StatusMessage = result.Success ? $"Payment recorded on {billNumber}." : result.ErrorMessage);
-        await LoadRecentInvoicesAsync();
-        await Dispatcher.UIThread.InvokeAsync(() =>
-            SelectedInvoice = Invoices.FirstOrDefault(i => i.InvoiceId == targetId));
+        try
+        {
+            var targetId = SelectedInvoice.InvoiceId;
+            var billNumber = SelectedInvoice.BillNumber;
+            var result = await _billingService.RecordPaymentAsync(targetId, PaymentAmount, PaymentMethod);
+            await Dispatcher.UIThread.InvokeAsync(() =>
+                StatusMessage = result.Success ? $"Payment recorded on {billNumber}." : result.ErrorMessage);
+            await LoadRecentInvoicesAsync();
+            await Dispatcher.UIThread.InvokeAsync(() =>
+                SelectedInvoice = Invoices.FirstOrDefault(i => i.InvoiceId == targetId));
+        }
+        catch (Exception ex)
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => StatusMessage = $"Could not record payment: {ex.Message}");
+        }
     }
 
     private async Task PrintBillAsync()
     {
         if (SelectedInvoice is null) return;
-        var clinic = await _billingService.GetClinicProfileAsync();
-        await ReceiptPrintHelper.ShowBillSlipAsync(SelectedInvoice, clinic);
-        StatusMessage = $"Displayed receipt for {SelectedInvoice.BillNumber}.";
+        try
+        {
+            var clinic = await _billingService.GetClinicProfileAsync();
+            await ReceiptPrintHelper.ShowBillSlipAsync(
+                SelectedInvoice,
+                clinic,
+                _session.CurrentUser?.FullName,
+                _lastCustomerPhone,
+                _lastCashTendered,
+                _fileDialogService);
+            StatusMessage = $"Displayed Sales Slip for {SelectedInvoice.BillNumber}.";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not display Sales Slip: {ex.Message}";
+        }
+    }
+
+    private async Task DirectPrintBillAsync()
+    {
+        if (SelectedInvoice is null) return;
+        try
+        {
+            var clinic = await _billingService.GetClinicProfileAsync();
+            ReceiptPrintHelper.PrintSalesSlipToOs(
+                SelectedInvoice,
+                clinic,
+                _session.CurrentUser?.FullName,
+                _lastCustomerPhone,
+                _lastCashTendered);
+            StatusMessage = $"Opened printable Sales Slip for {SelectedInvoice.BillNumber}.";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not print Sales Slip: {ex.Message}";
+        }
     }
 
     private async Task ExportInvoicePdfAsync()
@@ -560,7 +1097,7 @@ public class InvoiceViewModel : ViewModelBase
                 : SelectedInvoice.BillNumber;
 
             var path = await _fileDialogService.SaveFileAsync(
-                "Save Bill Receipt PDF",
+                "Save Sales Slip PDF",
                 $"{billLabel}.pdf",
                 "pdf",
                 "PDF Files",
@@ -569,8 +1106,15 @@ public class InvoiceViewModel : ViewModelBase
             if (string.IsNullOrWhiteSpace(path)) return;
 
             var clinic = await _billingService.GetClinicProfileAsync();
-            _pdfExporter.ExportInvoice(SelectedInvoice, clinic, path);
-            StatusMessage = $"Receipt exported to {path}";
+            SalesSlipPdfExporter.ExportSalesSlip(
+                SelectedInvoice,
+                clinic,
+                path,
+                _session.CurrentUser?.FullName,
+                _lastCustomerPhone,
+                _lastCashTendered,
+                _settings);
+            StatusMessage = $"Sales Slip exported to {path}";
         }
         catch (Exception ex)
         {

@@ -171,6 +171,7 @@ public partial class App : Application
         services.AddSingleton<ExcelReportExporter>();
 
         // Navigation, Dialogs & ViewModels
+        services.AddSingleton<PharmacyPosStore>();
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<IFileDialogService, FileDialogService>();
         services.AddSingleton<MainViewModel>();

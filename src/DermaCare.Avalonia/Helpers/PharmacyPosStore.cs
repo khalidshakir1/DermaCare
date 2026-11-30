@@ -1,0 +1,788 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using DermaCare.Core.Interfaces;
+using DermaCare.Core.Models;
+using DermaCare.Data;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+namespace DermaCare.Avalonia.Helpers;
+
+public enum SearchMatchMode
+{
+    Contains,
+    Prefix
+}
+
+public enum ReceiptTemplateKind
+{
+    Thermal80mm,
+    A4,
+    A5
+}
+
+public enum PurchaseOrderMode
+{
+    ReorderLevel,
+    StockRange,
+    Manual,
+    SalesProjection
+}
+
+public class ItemMetadata
+{
+    public int MedicineId { get; set; }
+    public int PackSize { get; set; } = 1;
+    public decimal WholesalePrice { get; set; }
+    public decimal AverageCost { get; set; }
+    public decimal MaxDiscountPercent { get; set; } = 100m;
+    public int ReorderLevel { get; set; } = 20;
+    public string RackLocation { get; set; } = string.Empty;
+    public string TaxCode { get; set; } = string.Empty;
+}
+
+public class AppPosSettings
+{
+    public int ExpiryAlertDaysAhead { get; set; } = 60;
+    public SearchMatchMode SearchMatchMode { get; set; } = SearchMatchMode.Contains;
+    public bool ShowOnlyInStockInPos { get; set; }
+    public bool AllowBelowCostSale { get; set; }
+    public ReceiptTemplateKind ReceiptTemplate { get; set; } = ReceiptTemplateKind.Thermal80mm;
+    public string ReceiptFooterText { get; set; } = "No return without receipt after 7 days.";
+    public bool ShowPaymentBreakdownOnReceipt { get; set; } = true;
+}
+
+public class PurchaseLineDraft
+{
+    public int MedicineId { get; set; }
+    public string MedicineName { get; set; } = string.Empty;
+    public int PackSize { get; set; } = 1;
+    public decimal Packs { get; set; } = 1m;
+    public int BonusUnits { get; set; }
+    public decimal TradePrice { get; set; }
+    public decimal SalePrice { get; set; }
+    public decimal DiscountPercent { get; set; }
+    public decimal TaxPercent { get; set; }
+    public string BatchNumber { get; set; } = string.Empty;
+    public DateTime ExpiryDate { get; set; } = DateTime.Today.AddMonths(12);
+
+    public int TotalLooseUnits => Math.Max(0, (int)Math.Round(Packs * Math.Max(1, PackSize)) + BonusUnits);
+    public decimal LineNetAmount
+    {
+        get
+        {
+            var gross = Packs * TradePrice;
+            var afterDisc = gross * (1m - Math.Clamp(DiscountPercent, 0m, 100m) / 100m);
+            return afterDisc * (1m + Math.Max(0m, TaxPercent) / 100m);
+        }
+    }
+}
+
+public class PurchaseRecord
+{
+    public int PurchaseId { get; set; }
+    public string GrnNumber { get; set; } = string.Empty;
+    public string InvoiceNumber { get; set; } = string.Empty;
+    public string SupplierName { get; set; } = string.Empty;
+    public string PurchaseType { get; set; } = "Cash";
+    public decimal TotalAmount { get; set; }
+    public decimal PaidAmount { get; set; }
+    public decimal FlatDiscount { get; set; }
+    public string Remarks { get; set; } = string.Empty;
+    public DateTime PurchaseDate { get; set; }
+    public List<PurchaseLineDraft> Items { get; set; } = new();
+}
+
+public class PurchaseOrderItemRow
+{
+    public int MedicineId { get; set; }
+    public string MedicineName { get; set; } = string.Empty;
+    public string Supplier { get; set; } = string.Empty;
+    public int CurrentStock { get; set; }
+    public int ReorderLevel { get; set; }
+    public int ProjectedSales { get; set; }
+    public int SuggestedOrderQty { get; set; }
+    public int OrderQty { get; set; }
+    public decimal EstimatedUnitCost { get; set; }
+    public decimal EstimatedTotal => OrderQty * EstimatedUnitCost;
+    public string StatusLabel => SuggestedOrderQty > 0 ? "REORDER" : "SUFFICIENT";
+}
+
+public class SaleReturnLine
+{
+    public int MedicineId { get; set; }
+    public string Description { get; set; } = string.Empty;
+    public int SoldQuantity { get; set; }
+    public int ReturnQuantity { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal RefundAmount => ReturnQuantity * UnitPrice;
+}
+
+public class PharmacyPosStore
+{
+    private readonly string _connectionString;
+
+    public PharmacyPosStore()
+    {
+        var dbPath = DatabaseInitializer.GetSqliteDatabasePath();
+        _connectionString = $"Data Source={dbPath}";
+        EnsureTables();
+    }
+
+    public PharmacyPosStore(string sqliteConnectionString)
+    {
+        _connectionString = sqliteConnectionString;
+        EnsureTables();
+    }
+
+    private void EnsureTables()
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS ItemExtensions (
+                MedicineId INTEGER PRIMARY KEY,
+                PackSize INTEGER NOT NULL DEFAULT 1,
+                WholesalePrice REAL NOT NULL DEFAULT 0,
+                AverageCost REAL NOT NULL DEFAULT 0,
+                MaxDiscountPercent REAL NOT NULL DEFAULT 100,
+                ReorderLevel INTEGER NOT NULL DEFAULT 20,
+                RackLocation TEXT NOT NULL DEFAULT '',
+                TaxCode TEXT NOT NULL DEFAULT ''
+            );
+
+            CREATE TABLE IF NOT EXISTS Purchases (
+                PurchaseId INTEGER PRIMARY KEY AUTOINCREMENT,
+                GrnNumber TEXT NOT NULL,
+                InvoiceNumber TEXT NOT NULL,
+                SupplierName TEXT NOT NULL,
+                PurchaseType TEXT NOT NULL,
+                TotalAmount REAL NOT NULL,
+                PaidAmount REAL NOT NULL,
+                FlatDiscount REAL NOT NULL DEFAULT 0,
+                Remarks TEXT NOT NULL DEFAULT '',
+                PurchaseDate TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS PurchaseItems (
+                PurchaseItemId INTEGER PRIMARY KEY AUTOINCREMENT,
+                PurchaseId INTEGER NOT NULL,
+                MedicineId INTEGER NOT NULL,
+                MedicineName TEXT NOT NULL,
+                PackSize INTEGER NOT NULL,
+                Packs REAL NOT NULL,
+                BonusUnits INTEGER NOT NULL,
+                TradePrice REAL NOT NULL,
+                SalePrice REAL NOT NULL,
+                DiscountPercent REAL NOT NULL,
+                TaxPercent REAL NOT NULL,
+                BatchNumber TEXT NOT NULL,
+                ExpiryDate TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS PurchaseOrders (
+                PurchaseOrderId INTEGER PRIMARY KEY AUTOINCREMENT,
+                PoNumber TEXT NOT NULL,
+                Mode TEXT NOT NULL,
+                CreatedAt TEXT NOT NULL,
+                TotalEstimatedCost REAL NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS PurchaseOrderItems (
+                PurchaseOrderItemId INTEGER PRIMARY KEY AUTOINCREMENT,
+                PurchaseOrderId INTEGER NOT NULL,
+                MedicineId INTEGER NOT NULL,
+                MedicineName TEXT NOT NULL,
+                Supplier TEXT NOT NULL,
+                OrderQty INTEGER NOT NULL,
+                EstimatedUnitCost REAL NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS SaleReturns (
+                SaleReturnId INTEGER PRIMARY KEY AUTOINCREMENT,
+                ReturnNumber TEXT NOT NULL,
+                OriginalInvoiceId INTEGER NULL,
+                OriginalBillNumber TEXT NOT NULL DEFAULT '',
+                IsReceiptless INTEGER NOT NULL DEFAULT 0,
+                TotalRefund REAL NOT NULL,
+                Reason TEXT NOT NULL DEFAULT '',
+                ReturnedAt TEXT NOT NULL,
+                UserId INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS SaleReturnItems (
+                SaleReturnItemId INTEGER PRIMARY KEY AUTOINCREMENT,
+                SaleReturnId INTEGER NOT NULL,
+                MedicineId INTEGER NOT NULL,
+                Description TEXT NOT NULL,
+                Quantity INTEGER NOT NULL,
+                UnitPrice REAL NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS AppPosSettings (
+                Id INTEGER PRIMARY KEY CHECK (Id = 1),
+                ExpiryAlertDaysAhead INTEGER NOT NULL DEFAULT 60,
+                SearchMatchMode INTEGER NOT NULL DEFAULT 0,
+                ShowOnlyInStockInPos INTEGER NOT NULL DEFAULT 0,
+                AllowBelowCostSale INTEGER NOT NULL DEFAULT 0,
+                ReceiptTemplate INTEGER NOT NULL DEFAULT 0,
+                ReceiptFooterText TEXT NOT NULL DEFAULT 'No return without receipt after 7 days.',
+                ShowPaymentBreakdownOnReceipt INTEGER NOT NULL DEFAULT 1
+            );
+
+            INSERT OR IGNORE INTO AppPosSettings (Id) VALUES (1);
+            """;
+        cmd.ExecuteNonQuery();
+    }
+
+    public Dictionary<int, ItemMetadata> GetAllItemMetadata()
+    {
+        var map = new Dictionary<int, ItemMetadata>();
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT MedicineId, PackSize, WholesalePrice, AverageCost, MaxDiscountPercent, ReorderLevel, RackLocation, TaxCode FROM ItemExtensions";
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            var meta = new ItemMetadata
+            {
+                MedicineId = r.GetInt32(0),
+                PackSize = Math.Max(1, r.GetInt32(1)),
+                WholesalePrice = Convert.ToDecimal(r.GetDouble(2)),
+                AverageCost = Convert.ToDecimal(r.GetDouble(3)),
+                MaxDiscountPercent = Convert.ToDecimal(r.GetDouble(4)),
+                ReorderLevel = r.GetInt32(5),
+                RackLocation = r.GetString(6),
+                TaxCode = r.GetString(7)
+            };
+            map[meta.MedicineId] = meta;
+        }
+        return map;
+    }
+
+    public ItemMetadata GetItemMetadata(int medicineId, decimal fallbackCost = 0m)
+    {
+        var map = GetAllItemMetadata();
+        if (map.TryGetValue(medicineId, out var meta))
+            return meta;
+        return new ItemMetadata { MedicineId = medicineId, AverageCost = fallbackCost };
+    }
+
+    public void SaveItemMetadata(ItemMetadata meta)
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO ItemExtensions (MedicineId, PackSize, WholesalePrice, AverageCost, MaxDiscountPercent, ReorderLevel, RackLocation, TaxCode)
+            VALUES ($id, $pack, $ws, $avg, $maxd, $reord, $rack, $tax)
+            ON CONFLICT(MedicineId) DO UPDATE SET
+                PackSize = excluded.PackSize,
+                WholesalePrice = excluded.WholesalePrice,
+                AverageCost = excluded.AverageCost,
+                MaxDiscountPercent = excluded.MaxDiscountPercent,
+                ReorderLevel = excluded.ReorderLevel,
+                RackLocation = excluded.RackLocation,
+                TaxCode = excluded.TaxCode;
+            """;
+        cmd.Parameters.AddWithValue("$id", meta.MedicineId);
+        cmd.Parameters.AddWithValue("$pack", Math.Max(1, meta.PackSize));
+        cmd.Parameters.AddWithValue("$ws", (double)meta.WholesalePrice);
+        cmd.Parameters.AddWithValue("$avg", (double)meta.AverageCost);
+        cmd.Parameters.AddWithValue("$maxd", (double)Math.Clamp(meta.MaxDiscountPercent, 0m, 100m));
+        cmd.Parameters.AddWithValue("$reord", Math.Max(0, meta.ReorderLevel));
+        cmd.Parameters.AddWithValue("$rack", meta.RackLocation ?? string.Empty);
+        cmd.Parameters.AddWithValue("$tax", meta.TaxCode ?? string.Empty);
+        cmd.ExecuteNonQuery();
+    }
+
+    public static string FormatPackAndLoose(int totalLooseUnits, int packSize)
+    {
+        var ps = Math.Max(1, packSize);
+        if (ps <= 1) return $"{totalLooseUnits} units";
+        var packs = totalLooseUnits / ps;
+        var loose = totalLooseUnits % ps;
+        return $"{packs} pk ({ps}) + {loose} loose = {totalLooseUnits}";
+    }
+
+    public static decimal LooseToFractionalPacks(int looseUnits, int packSize)
+    {
+        var ps = Math.Max(1, packSize);
+        if (ps <= 1) return looseUnits;
+        var packs = looseUnits / ps;
+        var rem = looseUnits % ps;
+        var divisor = ps >= 100 ? 100m : 10m;
+        return packs + (rem / divisor);
+    }
+
+    public AppPosSettings GetSettings()
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT ExpiryAlertDaysAhead, SearchMatchMode, ShowOnlyInStockInPos, AllowBelowCostSale, ReceiptTemplate, ReceiptFooterText, ShowPaymentBreakdownOnReceipt FROM AppPosSettings WHERE Id = 1";
+        using var r = cmd.ExecuteReader();
+        if (r.Read())
+        {
+            return new AppPosSettings
+            {
+                ExpiryAlertDaysAhead = r.GetInt32(0),
+                SearchMatchMode = (SearchMatchMode)r.GetInt32(1),
+                ShowOnlyInStockInPos = r.GetInt32(2) != 0,
+                AllowBelowCostSale = r.GetInt32(3) != 0,
+                ReceiptTemplate = (ReceiptTemplateKind)r.GetInt32(4),
+                ReceiptFooterText = r.GetString(5),
+                ShowPaymentBreakdownOnReceipt = r.GetInt32(6) != 0
+            };
+        }
+        return new AppPosSettings();
+    }
+
+    public void SaveSettings(AppPosSettings s)
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE AppPosSettings SET
+                ExpiryAlertDaysAhead = $exp,
+                SearchMatchMode = $match,
+                ShowOnlyInStockInPos = $instock,
+                AllowBelowCostSale = $below,
+                ReceiptTemplate = $tpl,
+                ReceiptFooterText = $footer,
+                ShowPaymentBreakdownOnReceipt = $pay
+            WHERE Id = 1;
+            """;
+        cmd.Parameters.AddWithValue("$exp", Math.Clamp(s.ExpiryAlertDaysAhead, 1, 730));
+        cmd.Parameters.AddWithValue("$match", (int)s.SearchMatchMode);
+        cmd.Parameters.AddWithValue("$instock", s.ShowOnlyInStockInPos ? 1 : 0);
+        cmd.Parameters.AddWithValue("$below", s.AllowBelowCostSale ? 1 : 0);
+        cmd.Parameters.AddWithValue("$tpl", (int)s.ReceiptTemplate);
+        cmd.Parameters.AddWithValue("$footer", s.ReceiptFooterText ?? string.Empty);
+        cmd.Parameters.AddWithValue("$pay", s.ShowPaymentBreakdownOnReceipt ? 1 : 0);
+        cmd.ExecuteNonQuery();
+    }
+
+    public bool IsDuplicatePurchaseInvoice(string invoiceNumber, int? excludePurchaseId = null)
+    {
+        if (string.IsNullOrWhiteSpace(invoiceNumber)) return false;
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = excludePurchaseId.HasValue
+            ? "SELECT COUNT(1) FROM Purchases WHERE LOWER(InvoiceNumber) = LOWER($inv) AND PurchaseId != $pid"
+            : "SELECT COUNT(1) FROM Purchases WHERE LOWER(InvoiceNumber) = LOWER($inv)";
+        cmd.Parameters.AddWithValue("$inv", invoiceNumber.Trim());
+        if (excludePurchaseId.HasValue)
+            cmd.Parameters.AddWithValue("$pid", excludePurchaseId.Value);
+        return Convert.ToInt32(cmd.ExecuteScalar()) > 0;
+    }
+
+    public async Task<ServiceResult<PurchaseRecord>> SavePurchaseAsync(
+        DermaDbContext db,
+        IInventoryService inventoryService,
+        PurchaseRecord record,
+        int userId)
+    {
+        if (string.IsNullOrWhiteSpace(record.InvoiceNumber))
+            return new ServiceResult<PurchaseRecord>(false, ErrorMessage: "Vendor Invoice Number is required.");
+        if (string.IsNullOrWhiteSpace(record.SupplierName))
+            return new ServiceResult<PurchaseRecord>(false, ErrorMessage: "Supplier / Vendor is required.");
+        if (record.Items.Count == 0)
+            return new ServiceResult<PurchaseRecord>(false, ErrorMessage: "Add at least one purchase item.");
+        if (record.PaidAmount < 0)
+            return new ServiceResult<PurchaseRecord>(false, ErrorMessage: "Paid amount cannot be negative.");
+        if (IsDuplicatePurchaseInvoice(record.InvoiceNumber, record.PurchaseId > 0 ? record.PurchaseId : null))
+            return new ServiceResult<PurchaseRecord>(false, ErrorMessage: $"Duplicate vendor invoice number '{record.InvoiceNumber}'. Use Modify in Purchase History to edit an existing invoice.");
+
+        var gross = record.Items.Sum(i => i.LineNetAmount);
+        record.TotalAmount = Math.Max(0m, gross - Math.Max(0m, record.FlatDiscount));
+
+        if (record.PurchaseType == "Cash" && record.PaidAmount <= 0)
+            record.PaidAmount = record.TotalAmount;
+
+        // Apply stock batches & weighted average cost
+        foreach (var line in record.Items)
+        {
+            var looseQty = line.TotalLooseUnits;
+            if (looseQty <= 0) continue;
+
+            var med = await db.Medicines.FindAsync(line.MedicineId);
+            if (med is null) continue;
+
+            var oldStock = Math.Max(0, med.CurrentStock);
+            var meta = GetItemMetadata(med.MedicineId, med.PurchasePrice);
+            var unitTradeCost = line.PackSize > 1 ? line.TradePrice / line.PackSize : line.TradePrice;
+            var oldAvg = meta.AverageCost > 0 ? meta.AverageCost : med.PurchasePrice;
+            var newAvg = (oldStock + looseQty) > 0
+                ? ((oldStock * oldAvg) + (looseQty * unitTradeCost)) / (oldStock + looseQty)
+                : unitTradeCost;
+
+            meta.AverageCost = Math.Round(newAvg, 2);
+            SaveItemMetadata(meta);
+
+            var unitSale = line.PackSize > 1 ? line.SalePrice / line.PackSize : line.SalePrice;
+            var batchNo = string.IsNullOrWhiteSpace(line.BatchNumber)
+                ? $"B-{DateTime.Now:yyyyMMdd}-{line.MedicineId}"
+                : line.BatchNumber.Trim();
+
+            await inventoryService.AddStockPurchaseAsync(
+                med.MedicineId,
+                batchNo,
+                line.ExpiryDate,
+                looseQty,
+                Math.Round(unitTradeCost, 2),
+                Math.Round(unitSale > 0 ? unitSale : med.SellingPrice, 2),
+                record.SupplierName.Trim(),
+                $"GRN {record.InvoiceNumber}: {record.Remarks}".Trim(),
+                userId);
+        }
+
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+
+        if (record.PurchaseId > 0)
+        {
+            using var del = conn.CreateCommand();
+            del.Transaction = tx;
+            del.CommandText = "DELETE FROM PurchaseItems WHERE PurchaseId = $pid";
+            del.Parameters.AddWithValue("$pid", record.PurchaseId);
+            del.ExecuteNonQuery();
+
+            using var upd = conn.CreateCommand();
+            upd.Transaction = tx;
+            upd.CommandText = """
+                UPDATE Purchases SET
+                    InvoiceNumber = $inv, SupplierName = $sup, PurchaseType = $type,
+                    TotalAmount = $tot, PaidAmount = $paid, FlatDiscount = $disc, Remarks = $rem
+                WHERE PurchaseId = $pid
+                """;
+            upd.Parameters.AddWithValue("$inv", record.InvoiceNumber.Trim());
+            upd.Parameters.AddWithValue("$sup", record.SupplierName.Trim());
+            upd.Parameters.AddWithValue("$type", record.PurchaseType);
+            upd.Parameters.AddWithValue("$tot", (double)record.TotalAmount);
+            upd.Parameters.AddWithValue("$paid", (double)record.PaidAmount);
+            upd.Parameters.AddWithValue("$disc", (double)record.FlatDiscount);
+            upd.Parameters.AddWithValue("$rem", record.Remarks ?? string.Empty);
+            upd.Parameters.AddWithValue("$pid", record.PurchaseId);
+            upd.ExecuteNonQuery();
+        }
+        else
+        {
+            record.GrnNumber = $"GRN-{DateTime.Now:yyyyMMddHHmmss}";
+            record.PurchaseDate = DateTime.Now;
+            using var ins = conn.CreateCommand();
+            ins.Transaction = tx;
+            ins.CommandText = """
+                INSERT INTO Purchases (GrnNumber, InvoiceNumber, SupplierName, PurchaseType, TotalAmount, PaidAmount, FlatDiscount, Remarks, PurchaseDate)
+                VALUES ($grn, $inv, $sup, $type, $tot, $paid, $disc, $rem, $dt);
+                SELECT last_insert_rowid();
+                """;
+            ins.Parameters.AddWithValue("$grn", record.GrnNumber);
+            ins.Parameters.AddWithValue("$inv", record.InvoiceNumber.Trim());
+            ins.Parameters.AddWithValue("$sup", record.SupplierName.Trim());
+            ins.Parameters.AddWithValue("$type", record.PurchaseType);
+            ins.Parameters.AddWithValue("$tot", (double)record.TotalAmount);
+            ins.Parameters.AddWithValue("$paid", (double)record.PaidAmount);
+            ins.Parameters.AddWithValue("$disc", (double)record.FlatDiscount);
+            ins.Parameters.AddWithValue("$rem", record.Remarks ?? string.Empty);
+            ins.Parameters.AddWithValue("$dt", record.PurchaseDate.ToString("O"));
+            record.PurchaseId = Convert.ToInt32(ins.ExecuteScalar());
+        }
+
+        foreach (var line in record.Items)
+        {
+            using var itemCmd = conn.CreateCommand();
+            itemCmd.Transaction = tx;
+            itemCmd.CommandText = """
+                INSERT INTO PurchaseItems (PurchaseId, MedicineId, MedicineName, PackSize, Packs, BonusUnits, TradePrice, SalePrice, DiscountPercent, TaxPercent, BatchNumber, ExpiryDate)
+                VALUES ($pid, $mid, $mname, $ps, $pk, $bonus, $tp, $sp, $dp, $txp, $bno, $exp)
+                """;
+            itemCmd.Parameters.AddWithValue("$pid", record.PurchaseId);
+            itemCmd.Parameters.AddWithValue("$mid", line.MedicineId);
+            itemCmd.Parameters.AddWithValue("$mname", line.MedicineName);
+            itemCmd.Parameters.AddWithValue("$ps", Math.Max(1, line.PackSize));
+            itemCmd.Parameters.AddWithValue("$pk", (double)line.Packs);
+            itemCmd.Parameters.AddWithValue("$bonus", line.BonusUnits);
+            itemCmd.Parameters.AddWithValue("$tp", (double)line.TradePrice);
+            itemCmd.Parameters.AddWithValue("$sp", (double)line.SalePrice);
+            itemCmd.Parameters.AddWithValue("$dp", (double)line.DiscountPercent);
+            itemCmd.Parameters.AddWithValue("$txp", (double)line.TaxPercent);
+            itemCmd.Parameters.AddWithValue("$bno", line.BatchNumber ?? string.Empty);
+            itemCmd.Parameters.AddWithValue("$exp", line.ExpiryDate.ToString("O"));
+            itemCmd.ExecuteNonQuery();
+        }
+
+        tx.Commit();
+        return new ServiceResult<PurchaseRecord>(true, record);
+    }
+
+    public List<PurchaseRecord> GetPurchaseHistory(int take = 100)
+    {
+        var list = new List<PurchaseRecord>();
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"SELECT PurchaseId, GrnNumber, InvoiceNumber, SupplierName, PurchaseType, TotalAmount, PaidAmount, FlatDiscount, Remarks, PurchaseDate FROM Purchases ORDER BY PurchaseId DESC LIMIT {take}";
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            list.Add(new PurchaseRecord
+            {
+                PurchaseId = r.GetInt32(0),
+                GrnNumber = r.GetString(1),
+                InvoiceNumber = r.GetString(2),
+                SupplierName = r.GetString(3),
+                PurchaseType = r.GetString(4),
+                TotalAmount = Convert.ToDecimal(r.GetDouble(5)),
+                PaidAmount = Convert.ToDecimal(r.GetDouble(6)),
+                FlatDiscount = Convert.ToDecimal(r.GetDouble(7)),
+                Remarks = r.GetString(8),
+                PurchaseDate = DateTime.Parse(r.GetString(9), CultureInfo.InvariantCulture)
+            });
+        }
+
+        foreach (var p in list)
+        {
+            using var icmd = conn.CreateCommand();
+            icmd.CommandText = "SELECT MedicineId, MedicineName, PackSize, Packs, BonusUnits, TradePrice, SalePrice, DiscountPercent, TaxPercent, BatchNumber, ExpiryDate FROM PurchaseItems WHERE PurchaseId = $pid";
+            icmd.Parameters.AddWithValue("$pid", p.PurchaseId);
+            using var ir = icmd.ExecuteReader();
+            while (ir.Read())
+            {
+                p.Items.Add(new PurchaseLineDraft
+                {
+                    MedicineId = ir.GetInt32(0),
+                    MedicineName = ir.GetString(1),
+                    PackSize = ir.GetInt32(2),
+                    Packs = Convert.ToDecimal(ir.GetDouble(3)),
+                    BonusUnits = ir.GetInt32(4),
+                    TradePrice = Convert.ToDecimal(ir.GetDouble(5)),
+                    SalePrice = Convert.ToDecimal(ir.GetDouble(6)),
+                    DiscountPercent = Convert.ToDecimal(ir.GetDouble(7)),
+                    TaxPercent = Convert.ToDecimal(ir.GetDouble(8)),
+                    BatchNumber = ir.GetString(9),
+                    ExpiryDate = DateTime.Parse(ir.GetString(10), CultureInfo.InvariantCulture)
+                });
+            }
+        }
+
+        return list;
+    }
+
+    public async Task<List<PurchaseOrderItemRow>> GeneratePurchaseOrderRowsAsync(
+        DermaDbContext db,
+        PurchaseOrderMode mode,
+        int minStock,
+        int maxStock,
+        DateTime salesFrom,
+        DateTime salesTo,
+        int projectionDays,
+        bool includeZeroRequirement)
+    {
+        var meds = await db.Medicines.Where(m => m.IsActive).OrderBy(m => m.Name).ToListAsync();
+        var metaMap = GetAllItemMetadata();
+
+        var utcFrom = salesFrom.Date.ToUniversalTime();
+        var utcTo = salesTo.Date.AddDays(1).ToUniversalTime();
+        var dispensedTx = await db.StockTransactions
+            .Where(t => t.TransactionType == StockTransactionType.Dispensed &&
+                        t.TransactionDate >= utcFrom &&
+                        t.TransactionDate < utcTo)
+            .ToListAsync();
+
+        var soldByMed = dispensedTx
+            .GroupBy(t => t.MedicineId)
+            .ToDictionary(g => g.Key, g => g.Sum(x => Math.Abs(x.Quantity)));
+
+        var historyDays = Math.Max(1, (salesTo.Date - salesFrom.Date).Days + 1);
+        var rows = new List<PurchaseOrderItemRow>();
+
+        foreach (var m in meds)
+        {
+            metaMap.TryGetValue(m.MedicineId, out var meta);
+            var reorder = meta?.ReorderLevel ?? Math.Max(m.MinStockLevel * 2, 20);
+            var suggested = 0;
+            var projected = 0;
+
+            switch (mode)
+            {
+                case PurchaseOrderMode.ReorderLevel:
+                    if (m.CurrentStock < reorder)
+                        suggested = reorder - m.CurrentStock;
+                    break;
+                case PurchaseOrderMode.StockRange:
+                    if (m.CurrentStock >= minStock && m.CurrentStock <= maxStock)
+                        suggested = Math.Max(1, reorder - m.CurrentStock);
+                    break;
+                case PurchaseOrderMode.Manual:
+                    suggested = 0;
+                    break;
+                case PurchaseOrderMode.SalesProjection:
+                    soldByMed.TryGetValue(m.MedicineId, out var histSold);
+                    var dailyRate = (decimal)histSold / historyDays;
+                    projected = (int)Math.Ceiling(dailyRate * Math.Max(1, projectionDays));
+                    suggested = Math.Max(0, projected - m.CurrentStock);
+                    break;
+            }
+
+            if (mode != PurchaseOrderMode.Manual && !includeZeroRequirement && suggested <= 0)
+                continue;
+
+            rows.Add(new PurchaseOrderItemRow
+            {
+                MedicineId = m.MedicineId,
+                MedicineName = m.Name,
+                Supplier = m.Company ?? string.Empty,
+                CurrentStock = m.CurrentStock,
+                ReorderLevel = reorder,
+                ProjectedSales = projected,
+                SuggestedOrderQty = suggested,
+                OrderQty = suggested,
+                EstimatedUnitCost = m.PurchasePrice
+            });
+        }
+
+        return rows;
+    }
+
+    public string SavePurchaseOrder(PurchaseOrderMode mode, IEnumerable<PurchaseOrderItemRow> rows)
+    {
+        var activeRows = rows.Where(r => r.OrderQty > 0).ToList();
+        if (activeRows.Count == 0)
+            throw new InvalidOperationException("No items with Order Qty > 0.");
+
+        var poNumber = $"PO-{DateTime.Now:yyyyMMddHHmmss}";
+        var total = activeRows.Sum(r => r.EstimatedTotal);
+
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "INSERT INTO PurchaseOrders (PoNumber, Mode, CreatedAt, TotalEstimatedCost) VALUES ($po, $mode, $dt, $tot); SELECT last_insert_rowid();";
+        cmd.Parameters.AddWithValue("$po", poNumber);
+        cmd.Parameters.AddWithValue("$mode", mode.ToString());
+        cmd.Parameters.AddWithValue("$dt", DateTime.Now.ToString("O"));
+        cmd.Parameters.AddWithValue("$tot", (double)total);
+        var poId = Convert.ToInt32(cmd.ExecuteScalar());
+
+        foreach (var r in activeRows)
+        {
+            using var icmd = conn.CreateCommand();
+            icmd.Transaction = tx;
+            icmd.CommandText = "INSERT INTO PurchaseOrderItems (PurchaseOrderId, MedicineId, MedicineName, Supplier, OrderQty, EstimatedUnitCost) VALUES ($poid, $mid, $name, $sup, $qty, $cost)";
+            icmd.Parameters.AddWithValue("$poid", poId);
+            icmd.Parameters.AddWithValue("$mid", r.MedicineId);
+            icmd.Parameters.AddWithValue("$name", r.MedicineName);
+            icmd.Parameters.AddWithValue("$sup", r.Supplier ?? string.Empty);
+            icmd.Parameters.AddWithValue("$qty", r.OrderQty);
+            icmd.Parameters.AddWithValue("$cost", (double)r.EstimatedUnitCost);
+            icmd.ExecuteNonQuery();
+        }
+
+        tx.Commit();
+        return poNumber;
+    }
+
+    public async Task<ServiceResult<string>> ProcessSaleReturnAsync(
+        DermaDbContext db,
+        int? originalInvoiceId,
+        string originalBillNumber,
+        bool isReceiptless,
+        IEnumerable<SaleReturnLine> lines,
+        string reason,
+        int userId)
+    {
+        var toReturn = lines.Where(l => l.ReturnQuantity > 0).ToList();
+        if (toReturn.Count == 0)
+            return new ServiceResult<string>(false, ErrorMessage: "Enter at least one return quantity > 0.");
+
+        foreach (var l in toReturn)
+        {
+            if (!isReceiptless && l.ReturnQuantity > l.SoldQuantity)
+                return new ServiceResult<string>(false, ErrorMessage: $"Return qty ({l.ReturnQuantity}) exceeds sold qty ({l.SoldQuantity}) for {l.Description}.");
+        }
+
+        // Restore medicine stock & record StockTransaction(Returned)
+        foreach (var l in toReturn.Where(x => x.MedicineId > 0))
+        {
+            var med = await db.Medicines.FindAsync(l.MedicineId);
+            if (med is not null)
+            {
+                med.CurrentStock += l.ReturnQuantity;
+                var latestBatch = await db.MedicineBatches
+                    .Where(b => b.MedicineId == med.MedicineId)
+                    .OrderByDescending(b => b.ExpiryDate)
+                    .FirstOrDefaultAsync();
+                if (latestBatch is not null)
+                    latestBatch.QuantityRemaining += l.ReturnQuantity;
+
+                db.StockTransactions.Add(new StockTransaction
+                {
+                    MedicineId = med.MedicineId,
+                    BatchId = latestBatch?.BatchId,
+                    TransactionType = StockTransactionType.Returned,
+                    Quantity = l.ReturnQuantity,
+                    TransactionDate = DateTime.UtcNow,
+                    Notes = isReceiptless
+                        ? $"Receipt-less Return: {reason}".Trim()
+                        : $"Sale Return ({originalBillNumber}): {reason}".Trim(),
+                    UserId = userId
+                });
+            }
+        }
+
+        await db.SaveChangesAsync();
+
+        var returnNo = $"RET-{DateTime.Now:yyyyMMddHHmmss}";
+        var totalRefund = toReturn.Sum(l => l.RefundAmount);
+
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO SaleReturns (ReturnNumber, OriginalInvoiceId, OriginalBillNumber, IsReceiptless, TotalRefund, Reason, ReturnedAt, UserId)
+            VALUES ($rno, $oid, $obill, $rec, $tot, $rsn, $dt, $uid);
+            SELECT last_insert_rowid();
+            """;
+        cmd.Parameters.AddWithValue("$rno", returnNo);
+        cmd.Parameters.AddWithValue("$oid", (object?)originalInvoiceId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$obill", originalBillNumber ?? string.Empty);
+        cmd.Parameters.AddWithValue("$rec", isReceiptless ? 1 : 0);
+        cmd.Parameters.AddWithValue("$tot", (double)totalRefund);
+        cmd.Parameters.AddWithValue("$rsn", reason ?? string.Empty);
+        cmd.Parameters.AddWithValue("$dt", DateTime.UtcNow.ToString("O"));
+        cmd.Parameters.AddWithValue("$uid", userId);
+        var returnId = Convert.ToInt32(cmd.ExecuteScalar());
+
+        foreach (var l in toReturn)
+        {
+            using var icmd = conn.CreateCommand();
+            icmd.Transaction = tx;
+            icmd.CommandText = "INSERT INTO SaleReturnItems (SaleReturnId, MedicineId, Description, Quantity, UnitPrice) VALUES ($rid, $mid, $desc, $qty, $price)";
+            icmd.Parameters.AddWithValue("$rid", returnId);
+            icmd.Parameters.AddWithValue("$mid", l.MedicineId);
+            icmd.Parameters.AddWithValue("$desc", l.Description);
+            icmd.Parameters.AddWithValue("$qty", l.ReturnQuantity);
+            icmd.Parameters.AddWithValue("$price", (double)l.UnitPrice);
+            icmd.ExecuteNonQuery();
+        }
+
+        tx.Commit();
+        return new ServiceResult<string>(true, returnNo);
+    }
+}

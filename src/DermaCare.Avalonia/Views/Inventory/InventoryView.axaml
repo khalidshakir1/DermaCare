@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DermaCare.Avalonia.ViewModels.Inventory"
+             xmlns:helpers="using:DermaCare.Avalonia.Helpers"
              xmlns:models="using:DermaCare.Core.Models"
              x:Class="DermaCare.Avalonia.Views.Inventory.InventoryView"
              x:DataType="vm:InventoryViewModel">
@@ -8,30 +9,26 @@
     <Grid Margin="20" RowDefinitions="Auto,*,Auto">
 
         <!-- Summary KPI Cards -->
-        <WrapPanel Grid.Row="0" Margin="0,0,0,14">
-            <Border Padding="16" Width="185" Margin="0,0,12,6" CornerRadius="10"
-                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+        <WrapPanel Grid.Row="0" Margin="0,0,0,12">
+            <Border Classes="card" Padding="14" Width="175" Margin="0,0,10,6">
                 <StackPanel>
                     <TextBlock Text="Total Medicines" FontSize="12" Opacity="0.7" />
                     <TextBlock Text="{Binding Medicines.Count}" Foreground="#1565C0" FontSize="22" FontWeight="SemiBold" />
                 </StackPanel>
             </Border>
-            <Border Padding="16" Width="185" Margin="0,0,12,6" CornerRadius="10"
-                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+            <Border Classes="card" Padding="14" Width="175" Margin="0,0,10,6">
                 <StackPanel>
                     <TextBlock Text="Low Stock Alerts" FontSize="12" Opacity="0.7" />
                     <TextBlock Text="{Binding LowStockCount}" Foreground="#D32F2F" FontSize="22" FontWeight="SemiBold" />
                 </StackPanel>
             </Border>
-            <Border Padding="16" Width="185" Margin="0,0,12,6" CornerRadius="10"
-                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+            <Border Classes="card" Padding="14" Width="185" Margin="0,0,10,6">
                 <StackPanel>
-                    <TextBlock Text="Expiring (60 Days)" FontSize="12" Opacity="0.7" />
+                    <TextBlock Text="{Binding ExpiryAlertDays, StringFormat='Expiring ({0} Days)'}" FontSize="12" Opacity="0.7" />
                     <TextBlock Text="{Binding ExpiringCount}" Foreground="#EF6C00" FontSize="22" FontWeight="SemiBold" />
                 </StackPanel>
             </Border>
-            <Border Padding="16" Width="220" Margin="0,0,0,6" CornerRadius="10"
-                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+            <Border Classes="card" Padding="14" Width="210" Margin="0,0,0,6">
                 <StackPanel>
                     <TextBlock Text="Stock Value (Cost)" FontSize="12" Opacity="0.7" />
                     <TextBlock Text="{Binding TotalStockValue, StringFormat='Rs. {0:N0}'}" Foreground="#00796B" FontSize="22" FontWeight="SemiBold" />
@@ -42,8 +39,8 @@
         <TabControl Grid.Row="1">
             <!-- Tab 1: Medicines & Stock List -->
             <TabItem Header="Medicines &amp; Stock">
-                <Grid Margin="12" RowDefinitions="Auto,*">
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+                <Grid Margin="12" RowDefinitions="Auto,Auto,*">
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
                         <TextBox Width="340"
                                  Text="{Binding SearchQuery}"
                                  PlaceholderText="Search by Barcode, Medicine, Generic, Brand...">
@@ -51,11 +48,15 @@
                                 <KeyBinding Gesture="Enter" Command="{Binding SearchCommand}" />
                             </TextBox.KeyBindings>
                         </TextBox>
-                        <Button Content="Search" Command="{Binding SearchCommand}" />
+                        <Button Classes="primary" Content="Search" Command="{Binding SearchCommand}" />
                         <Button Content="Refresh" Command="{Binding RefreshCommand}" />
                     </StackPanel>
 
-                    <DataGrid Grid.Row="1"
+                    <Border Grid.Row="1" Background="#E3F2FD" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
+                        <TextBlock Text="{Binding SelectedPackSummary}" Foreground="#0D47A1" FontWeight="SemiBold" />
+                    </Border>
+
+                    <DataGrid Grid.Row="2"
                               ItemsSource="{Binding Medicines}"
                               SelectedItem="{Binding SelectedMedicine}"
                               AutoGenerateColumns="False"
@@ -63,113 +64,254 @@
                               SelectionMode="Single">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Medicine Name" Binding="{Binding Name}" MinWidth="180" Width="*" x:DataType="models:Medicine" />
-                            <DataGridTextColumn Header="Barcode" Binding="{Binding Barcode}" MinWidth="120" Width="Auto" x:DataType="models:Medicine" />
-                            <DataGridTextColumn Header="Brand / Supplier" Binding="{Binding Company}" MinWidth="125" Width="Auto" x:DataType="models:Medicine" />
+                            <DataGridTextColumn Header="Barcode" Binding="{Binding Barcode}" MinWidth="110" Width="Auto" x:DataType="models:Medicine" />
+                            <DataGridTextColumn Header="Brand / Supplier" Binding="{Binding Company}" MinWidth="120" Width="Auto" x:DataType="models:Medicine" />
                             <DataGridTextColumn Header="Category" Binding="{Binding Category}" MinWidth="95" Width="Auto" x:DataType="models:Medicine" />
                             <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" MinWidth="70" Width="Auto" x:DataType="models:Medicine" />
-                            <DataGridTextColumn Header="Stock" Binding="{Binding CurrentStock}" MinWidth="70" Width="Auto" x:DataType="models:Medicine" />
-                            <DataGridTextColumn Header="Min Level" Binding="{Binding MinStockLevel}" MinWidth="85" Width="Auto" x:DataType="models:Medicine" />
-                            <DataGridTextColumn Header="Buy (Rs.)" Binding="{Binding PurchasePrice, StringFormat='Rs. {0:N0}'}" MinWidth="95" Width="Auto" x:DataType="models:Medicine" />
-                            <DataGridTextColumn Header="Sell (Rs.)" Binding="{Binding SellingPrice, StringFormat='Rs. {0:N0}'}" MinWidth="95" Width="Auto" x:DataType="models:Medicine" />
+                            <DataGridTextColumn Header="Loose Stock" Binding="{Binding CurrentStock}" MinWidth="85" Width="Auto" x:DataType="models:Medicine" />
+                            <DataGridTextColumn Header="Min Alert" Binding="{Binding MinStockLevel}" MinWidth="80" Width="Auto" x:DataType="models:Medicine" />
+                            <DataGridTextColumn Header="Buy (Rs.)" Binding="{Binding PurchasePrice, StringFormat='Rs. {0:N0}'}" MinWidth="90" Width="Auto" x:DataType="models:Medicine" />
+                            <DataGridTextColumn Header="Sell (Rs.)" Binding="{Binding SellingPrice, StringFormat='Rs. {0:N0}'}" MinWidth="90" Width="Auto" x:DataType="models:Medicine" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>
             </TabItem>
 
-            <!-- Tab 2: Add Stock (Purchase) -->
-            <TabItem Header="Add Stock (Purchase)" IsVisible="{Binding CanEditInventory}">
+            <!-- Tab 2: Purchase Entry (Invoice + Hold + Quick New Item) -->
+            <TabItem Header="Purchase Entry" IsVisible="{Binding CanEditInventory}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="16" MaxWidth="760" Spacing="14">
-                        <Border Padding="18" CornerRadius="10"
-                                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
-                            <StackPanel Spacing="10">
-                                <TextBlock Text="1. Find Medicine by Barcode or Name" FontSize="16" FontWeight="SemiBold" />
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <ComboBox Width="180"
-                                              ItemsSource="{Binding Suppliers}"
-                                              SelectedItem="{Binding SelectedSupplierFilter}"
-                                              PlaceholderText="Filter by Supplier" />
-                                    <TextBox Width="240"
-                                             Text="{Binding StockLookupText}"
-                                             PlaceholderText="Scan Barcode or Name + Enter">
-                                        <TextBox.KeyBindings>
-                                            <KeyBinding Gesture="Enter" Command="{Binding LookupMedicineCommand}" />
-                                        </TextBox.KeyBindings>
-                                    </TextBox>
-                                    <Button Content="Find / Scan" Command="{Binding LookupMedicineCommand}" />
-                                    <ComboBox Width="210"
-                                              ItemsSource="{Binding FilteredStockMedicines}"
-                                              SelectedItem="{Binding SelectedMedicine}"
-                                              PlaceholderText="Select Medicine">
+                    <StackPanel Margin="12" Spacing="12">
+                        <!-- Held Purchases -->
+                        <ItemsControl ItemsSource="{Binding HeldPurchases}" IsVisible="{Binding HasHeldPurchases}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:HeldPurchaseDraft">
+                                    <Button Content="{Binding Title}"
+                                            Command="{Binding $parent[UserControl].((vm:InventoryViewModel)DataContext).ResumePurchaseCommand}"
+                                            CommandParameter="{Binding}"
+                                            Margin="0,0,6,4" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Invoice Header -->
+                        <Border Classes="card" Padding="14">
+                            <Grid ColumnDefinitions="*,10,*,10,120,10,130,10,Auto">
+                                <TextBox Grid.Column="0" Text="{Binding PurchaseInvoiceNumber}" PlaceholderText="Vendor Invoice # *" />
+                                <TextBox Grid.Column="2" Text="{Binding PurchaseSupplier}" PlaceholderText="Supplier / Vendor *" />
+                                <ComboBox Grid.Column="4" ItemsSource="{Binding PurchaseTypes}" SelectedItem="{Binding PurchaseType}" HorizontalAlignment="Stretch" />
+                                <TextBox Grid.Column="6" Text="{Binding PurchasePaidAmount}" PlaceholderText="Paid (Rs.)" />
+                                <StackPanel Grid.Column="8" Orientation="Horizontal" Spacing="6">
+                                    <Button Content="Hold" Command="{Binding HoldPurchaseCommand}" />
+                                    <Button Content="+ New Item" Command="{Binding ToggleQuickNewItemCommand}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- On-the-fly New Item -->
+                        <Border Classes="card" Padding="14" IsVisible="{Binding ShowQuickNewItem}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Quick Create New Item (stays in Purchase)" FontWeight="SemiBold" />
+                                <WrapPanel>
+                                    <TextBox Width="180" Text="{Binding MedName}" PlaceholderText="Name *" Margin="0,0,8,4" />
+                                    <TextBox Width="130" Text="{Binding MedCompany}" PlaceholderText="Brand/Supplier" Margin="0,0,8,4" />
+                                    <TextBox Width="80" Text="{Binding MedPackSize}" PlaceholderText="Pack Size" Margin="0,0,8,4" />
+                                    <TextBox Width="100" Text="{Binding MedPurchasePrice}" PlaceholderText="Unit Cost" Margin="0,0,8,4" />
+                                    <TextBox Width="100" Text="{Binding MedSellingPrice}" PlaceholderText="Unit Sale" Margin="0,0,8,4" />
+                                    <Button Classes="primary" Content="Save Item" Command="{Binding AddMedicineCommand}" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Line Entry -->
+                        <Border Classes="card" Padding="14">
+                            <StackPanel Spacing="8">
+                                <WrapPanel>
+                                    <ComboBox Width="220" ItemsSource="{Binding Medicines}" SelectedItem="{Binding SelectedMedicine}" Margin="0,0,8,4">
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate x:DataType="models:Medicine">
                                                 <TextBlock Text="{Binding Name}" />
                                             </DataTemplate>
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
-                                </StackPanel>
+                                    <TextBox Width="85" Text="{Binding LinePacks}" PlaceholderText="Packs" Margin="0,0,6,4" />
+                                    <TextBox Width="85" Text="{Binding LineLooseHelper}" PlaceholderText="Loose" Margin="0,0,4,4" />
+                                    <Button Content="-&gt; Packs" Command="{Binding ConvertLooseToPacksCommand}" Margin="0,0,8,4" />
+                                    <TextBox Width="75" Text="{Binding LineBonusUnits}" PlaceholderText="Bonus" Margin="0,0,8,4" />
+                                    <TextBox Width="100" Text="{Binding LineTradePrice}" PlaceholderText="Pack Trade" Margin="0,0,8,4" />
+                                    <TextBox Width="80" Text="{Binding TargetMarginPercent}" PlaceholderText="Margin %" Margin="0,0,4,4" />
+                                    <Button Content="Calc Sale" Command="{Binding ApplyMarginCommand}" Margin="0,0,8,4" />
+                                    <TextBox Width="100" Text="{Binding LineSalePrice}" PlaceholderText="Pack Sale" Margin="0,0,8,4" />
+                                    <TextBox Width="75" Text="{Binding LineDiscountPercent}" PlaceholderText="Disc %" Margin="0,0,8,4" />
+                                    <TextBox Width="75" Text="{Binding LineTaxPercent}" PlaceholderText="Tax %" Margin="0,0,8,4" />
+                                    <TextBox Width="105" Text="{Binding LineBatchNumber}" PlaceholderText="Batch #" Margin="0,0,8,4" />
+                                    <CalendarDatePicker Width="135" SelectedDate="{Binding LineExpiryDate}" PlaceholderText="Expiry" Margin="0,0,8,4" />
+                                    <Button Classes="primary" Content="Add Row" Command="{Binding AddPurchaseLineCommand}" />
+                                </WrapPanel>
 
-                                <Border Background="#E3F2FD" CornerRadius="6" Padding="12,8">
-                                    <StackPanel Orientation="Horizontal" Spacing="12">
-                                        <TextBlock Text="Selected:" FontWeight="Bold" Foreground="#0D47A1" />
-                                        <TextBlock Text="{Binding SelectedMedicine.Name, FallbackValue='None selected'}" FontWeight="Bold" Foreground="#1565C0" />
-                                        <TextBlock Text="{Binding SelectedMedicine.CurrentStock, StringFormat='Current Stock: {0}'}" Foreground="#00796B" FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding SelectedMedicine.Barcode, StringFormat='Barcode: {0}'}" Foreground="#333333" />
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-                        </Border>
+                                <DataGrid ItemsSource="{Binding PurchaseLines}" AutoGenerateColumns="False" IsReadOnly="True" Height="170">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Medicine" Binding="{Binding MedicineName}" Width="*" x:DataType="helpers:PurchaseLineDraft" />
+                                        <DataGridTextColumn Header="Pack" Binding="{Binding PackSize}" Width="60" x:DataType="helpers:PurchaseLineDraft" />
+                                        <DataGridTextColumn Header="Packs" Binding="{Binding Packs}" Width="65" x:DataType="helpers:PurchaseLineDraft" />
+                                        <DataGridTextColumn Header="Bonus" Binding="{Binding BonusUnits}" Width="60" x:DataType="helpers:PurchaseLineDraft" />
+                                        <DataGridTextColumn Header="Loose Total" Binding="{Binding TotalLooseUnits}" Width="85" x:DataType="helpers:PurchaseLineDraft" />
+                                        <DataGridTextColumn Header="Trade" Binding="{Binding TradePrice, StringFormat='Rs. {0:N0}'}" Width="85" x:DataType="helpers:PurchaseLineDraft" />
+                                        <DataGridTextColumn Header="Disc%" Binding="{Binding DiscountPercent}" Width="60" x:DataType="helpers:PurchaseLineDraft" />
+                                        <DataGridTextColumn Header="Tax%" Binding="{Binding TaxPercent}" Width="60" x:DataType="helpers:PurchaseLineDraft" />
+                                        <DataGridTextColumn Header="Net" Binding="{Binding LineNetAmount, StringFormat='Rs. {0:N2}'}" Width="95" x:DataType="helpers:PurchaseLineDraft" />
+                                        <DataGridTemplateColumn Header="" Width="55">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate x:DataType="helpers:PurchaseLineDraft">
+                                                    <Button Content="X"
+                                                            Command="{Binding $parent[UserControl].((vm:InventoryViewModel)DataContext).RemovePurchaseLineCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Padding="6,2" />
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
 
-                        <Border Padding="18" CornerRadius="10"
-                                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
-                            <StackPanel Spacing="12">
-                                <TextBlock Text="2. Enter Batch &amp; Purchase Details" FontSize="16" FontWeight="SemiBold" />
-                                <Grid ColumnDefinitions="*,16,*">
-                                    <StackPanel Grid.Column="0" Spacing="12">
-                                        <TextBox Text="{Binding BatchNumber}" PlaceholderText="Batch No. *" />
-                                        <TextBox Text="{Binding PurchaseQuantity}" PlaceholderText="Quantity *" />
-                                        <TextBox Text="{Binding Supplier}" PlaceholderText="Supplier / Brand (e.g. GSK)" />
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                                        <TextBox Width="90" Text="{Binding FlatTaxPercent}" PlaceholderText="Flat Tax %" />
+                                        <Button Content="Apply Flat Tax" Command="{Binding ApplyFlatTaxCommand}" />
+                                        <TextBox Width="105" Text="{Binding PurchaseFlatDiscount}" PlaceholderText="Flat Disc" />
+                                        <Button Classes="primary" Content="Save Purchase" Command="{Binding SavePurchaseInvoiceCommand}" />
                                     </StackPanel>
-                                    <StackPanel Grid.Column="2" Spacing="12">
-                                        <CalendarDatePicker SelectedDate="{Binding ExpiryDate}" HorizontalAlignment="Stretch" PlaceholderText="Expiry Date *" />
-                                        <TextBox Text="{Binding BatchPurchasePrice}" PlaceholderText="Purchase Price (Rs.)" />
-                                        <TextBox Text="{Binding BatchSellingPrice}" PlaceholderText="Selling Price (Rs.)" />
-                                    </StackPanel>
-                                </Grid>
-                                <TextBox Text="{Binding BatchNotes}" PlaceholderText="Notes (Optional)" />
-                                <Button Content="Add Stock Batch" Command="{Binding AddStockCommand}" HorizontalAlignment="Left" />
+                                    <TextBlock Text="{Binding PurchaseNetTotal, StringFormat='Net Purchase Total: Rs. {0:N2}'}"
+                                               FontSize="16" FontWeight="Bold" VerticalAlignment="Center" />
+                                </DockPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
-            <!-- Tab 3: Add / Edit Medicine -->
+            <!-- Tab 3: Purchase History -->
+            <TabItem Header="Purchase History" IsVisible="{Binding CanEditInventory}">
+                <Grid Margin="12" RowDefinitions="*">
+                    <DataGrid ItemsSource="{Binding PurchaseHistory}" AutoGenerateColumns="False" IsReadOnly="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="GRN #" Binding="{Binding GrnNumber}" Width="140" x:DataType="helpers:PurchaseRecord" />
+                            <DataGridTextColumn Header="Vendor Inv #" Binding="{Binding InvoiceNumber}" Width="120" x:DataType="helpers:PurchaseRecord" />
+                            <DataGridTextColumn Header="Supplier" Binding="{Binding SupplierName}" Width="*" x:DataType="helpers:PurchaseRecord" />
+                            <DataGridTextColumn Header="Type" Binding="{Binding PurchaseType}" Width="80" x:DataType="helpers:PurchaseRecord" />
+                            <DataGridTextColumn Header="Total" Binding="{Binding TotalAmount, StringFormat='Rs. {0:N2}'}" Width="110" x:DataType="helpers:PurchaseRecord" />
+                            <DataGridTextColumn Header="Paid" Binding="{Binding PaidAmount, StringFormat='Rs. {0:N2}'}" Width="110" x:DataType="helpers:PurchaseRecord" />
+                            <DataGridTextColumn Header="Date" Binding="{Binding PurchaseDate, StringFormat='dd/MM/yyyy'}" Width="100" x:DataType="helpers:PurchaseRecord" />
+                            <DataGridTemplateColumn Header="Action" Width="95">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="helpers:PurchaseRecord">
+                                        <Button Content="Modify"
+                                                Command="{Binding $parent[UserControl].((vm:InventoryViewModel)DataContext).LoadPurchaseForModifyCommand}"
+                                                CommandParameter="{Binding}"
+                                                Padding="6,2" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 4: Bulk Product Edit -->
+            <TabItem Header="Bulk Product Edit" IsVisible="{Binding CanEditInventory}">
+                <Grid Margin="12" RowDefinitions="Auto,*">
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+                        <TextBox Width="280" Text="{Binding BulkFilterQuery}" PlaceholderText="Filter by name, brand, category, generic..." />
+                        <Button Content="Filter" Command="{Binding FilterBulkCommand}" />
+                        <Button Classes="primary" Content="Save All Bulk Edits" Command="{Binding SaveBulkCommand}" />
+                    </StackPanel>
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding BulkRows}" AutoGenerateColumns="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" IsReadOnly="True" Width="*" x:DataType="vm:BulkProductRow" />
+                            <DataGridTextColumn Header="Brand" Binding="{Binding Company}" IsReadOnly="True" Width="110" x:DataType="vm:BulkProductRow" />
+                            <DataGridTextColumn Header="Pack" Binding="{Binding PackSize}" Width="65" x:DataType="vm:BulkProductRow" />
+                            <DataGridTextColumn Header="Cost" Binding="{Binding PurchasePrice}" Width="80" x:DataType="vm:BulkProductRow" />
+                            <DataGridTextColumn Header="Sale" Binding="{Binding SellingPrice}" Width="80" x:DataType="vm:BulkProductRow" />
+                            <DataGridTextColumn Header="Wholesale" Binding="{Binding WholesalePrice}" Width="85" x:DataType="vm:BulkProductRow" />
+                            <DataGridTextColumn Header="Stock" Binding="{Binding CurrentStock}" Width="75" x:DataType="vm:BulkProductRow" />
+                            <DataGridTextColumn Header="Alert" Binding="{Binding MinStockLevel}" Width="65" x:DataType="vm:BulkProductRow" />
+                            <DataGridTextColumn Header="Reorder" Binding="{Binding ReorderLevel}" Width="75" x:DataType="vm:BulkProductRow" />
+                            <DataGridTextColumn Header="MaxDisc%" Binding="{Binding MaxDiscountPercent}" Width="80" x:DataType="vm:BulkProductRow" />
+                            <DataGridTextColumn Header="Rack" Binding="{Binding RackLocation}" Width="85" x:DataType="vm:BulkProductRow" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 5: Purchase Orders (PO) -->
+            <TabItem Header="Purchase Orders (PO)" IsVisible="{Binding CanEditInventory}">
+                <Grid Margin="12" RowDefinitions="Auto,*">
+                    <WrapPanel Grid.Row="0" Margin="0,0,0,10">
+                        <ComboBox Width="165" ItemsSource="{Binding PoModes}" SelectedItem="{Binding SelectedPoMode}" Margin="0,0,8,4" />
+                        <TextBox Width="80" Text="{Binding PoMinStock}" PlaceholderText="Min" Margin="0,0,6,4" />
+                        <TextBox Width="80" Text="{Binding PoMaxStock}" PlaceholderText="Max" Margin="0,0,8,4" />
+                        <CalendarDatePicker Width="130" SelectedDate="{Binding PoSalesFrom}" PlaceholderText="Sales From" Margin="0,0,6,4" />
+                        <CalendarDatePicker Width="130" SelectedDate="{Binding PoSalesTo}" PlaceholderText="Sales To" Margin="0,0,6,4" />
+                        <TextBox Width="85" Text="{Binding PoProjectionDays}" PlaceholderText="Days" Margin="0,0,8,4" />
+                        <CheckBox Content="Include 0-Req" IsChecked="{Binding PoIncludeZero}" Margin="0,0,8,4" />
+                        <Button Classes="primary" Content="Generate PO" Command="{Binding GeneratePoCommand}" Margin="0,0,8,4" />
+                        <Button Content="Save PO" Command="{Binding SavePoCommand}" Margin="0,0,0,4" />
+                    </WrapPanel>
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding PoRows}" AutoGenerateColumns="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Status" Binding="{Binding StatusLabel}" IsReadOnly="True" Width="95" x:DataType="helpers:PurchaseOrderItemRow" />
+                            <DataGridTextColumn Header="Medicine" Binding="{Binding MedicineName}" IsReadOnly="True" Width="*" x:DataType="helpers:PurchaseOrderItemRow" />
+                            <DataGridTextColumn Header="Supplier" Binding="{Binding Supplier}" IsReadOnly="True" Width="130" x:DataType="helpers:PurchaseOrderItemRow" />
+                            <DataGridTextColumn Header="Stock" Binding="{Binding CurrentStock}" IsReadOnly="True" Width="75" x:DataType="helpers:PurchaseOrderItemRow" />
+                            <DataGridTextColumn Header="Reorder" Binding="{Binding ReorderLevel}" IsReadOnly="True" Width="75" x:DataType="helpers:PurchaseOrderItemRow" />
+                            <DataGridTextColumn Header="Projected" Binding="{Binding ProjectedSales}" IsReadOnly="True" Width="85" x:DataType="helpers:PurchaseOrderItemRow" />
+                            <DataGridTextColumn Header="Order Qty" Binding="{Binding OrderQty}" Width="90" x:DataType="helpers:PurchaseOrderItemRow" />
+                            <DataGridTextColumn Header="Est. Cost" Binding="{Binding EstimatedTotal, StringFormat='Rs. {0:N0}'}" IsReadOnly="True" Width="105" x:DataType="helpers:PurchaseOrderItemRow" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 6: Add / Edit Medicine -->
             <TabItem Header="Add / Edit Medicine" IsVisible="{Binding CanEditInventory}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <Border Margin="16" Padding="20" MaxWidth="760" CornerRadius="10" VerticalAlignment="Top"
-                            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                    <Border Classes="card" Margin="16" Padding="20" MaxWidth="820" VerticalAlignment="Top">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="Medicine Details (Create New or Update Selected)" FontSize="16" FontWeight="SemiBold" />
+                            <TextBlock Text="Medicine Catalog Details (Pack Size, Pricing, Rack &amp; Thresholds)" FontSize="16" FontWeight="SemiBold" />
                             <Grid ColumnDefinitions="*,16,*">
-                                <StackPanel Grid.Column="0" Spacing="12">
+                                <StackPanel Grid.Column="0" Spacing="10">
                                     <TextBox Text="{Binding MedName}" PlaceholderText="Medicine Name *" />
-                                    <TextBox Text="{Binding MedGeneric}" PlaceholderText="Generic Name" />
-                                    <TextBox Text="{Binding MedCompany}" PlaceholderText="Supplier / Brand (e.g. GSK)" />
-                                    <TextBox Text="{Binding MedBarcode}" PlaceholderText="Barcode (Scan or Type)" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="2" Spacing="12">
-                                    <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding MedCategory}" HorizontalAlignment="Stretch" />
-                                    <ComboBox ItemsSource="{Binding Units}" SelectedItem="{Binding MedUnit}" HorizontalAlignment="Stretch" />
-                                    <TextBox Text="{Binding MedMinStock}" PlaceholderText="Min Stock Alert Level" />
+                                    <TextBox Text="{Binding MedGeneric}" PlaceholderText="Generic / Formula Name" />
+                                    <TextBox Text="{Binding MedCompany}" PlaceholderText="Manufacturer / Brand" />
+                                    <TextBox Text="{Binding MedBarcode}" PlaceholderText="Barcode" />
                                     <Grid ColumnDefinitions="*,10,*">
-                                        <TextBox Grid.Column="0" Text="{Binding MedPurchasePrice}" PlaceholderText="Buy Price (Rs.)" />
-                                        <TextBox Grid.Column="2" Text="{Binding MedSellingPrice}" PlaceholderText="Sell Price (Rs.)" />
+                                        <TextBox Grid.Column="0" Text="{Binding MedRackLocation}" PlaceholderText="Rack / Shelf" />
+                                        <TextBox Grid.Column="2" Text="{Binding MedTaxCode}" PlaceholderText="Tax / PCT Code" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Spacing="10">
+                                    <Grid ColumnDefinitions="*,10,*">
+                                        <ComboBox Grid.Column="0" ItemsSource="{Binding Categories}" SelectedItem="{Binding MedCategory}" HorizontalAlignment="Stretch" />
+                                        <ComboBox Grid.Column="2" ItemsSource="{Binding Units}" SelectedItem="{Binding MedUnit}" HorizontalAlignment="Stretch" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,10,*,10,*">
+                                        <TextBox Grid.Column="0" Text="{Binding MedPackSize}" PlaceholderText="Pack Size" />
+                                        <TextBox Grid.Column="2" Text="{Binding MedMinStock}" PlaceholderText="Alert Level" />
+                                        <TextBox Grid.Column="4" Text="{Binding MedReorderLevel}" PlaceholderText="Reorder Lvl" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,10,*">
+                                        <TextBox Grid.Column="0" Text="{Binding MedPurchasePrice}" PlaceholderText="Unit Cost (Rs.)" />
+                                        <TextBox Grid.Column="2" Text="{Binding MedSellingPrice}" PlaceholderText="Unit Sale (Rs.)" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,10,*">
+                                        <TextBox Grid.Column="0" Text="{Binding MedWholesalePrice}" PlaceholderText="Wholesale (Rs.)" />
+                                        <TextBox Grid.Column="2" Text="{Binding MedMaxDiscount}" PlaceholderText="Max Disc %" />
                                     </Grid>
                                 </StackPanel>
                             </Grid>
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                <Button Content="Create New Medicine" Command="{Binding AddMedicineCommand}" />
+                                <Button Classes="primary" Content="Create New Medicine" Command="{Binding AddMedicineCommand}" />
                                 <Button Content="Update Selected Medicine" Command="{Binding UpdateMedicineCommand}" />
                             </StackPanel>
                         </StackPanel>
@@ -177,12 +319,11 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- Tab 4: Dispense / Return / Adjust -->
+            <!-- Tab 7: Dispense / Return / Adjust -->
             <TabItem Header="Dispense / Return / Adjust" IsVisible="{Binding CanEditInventory}">
-                <Border Margin="16" Padding="20" MaxWidth="620" CornerRadius="10" VerticalAlignment="Top"
-                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                <Border Classes="card" Margin="16" Padding="20" MaxWidth="620" VerticalAlignment="Top">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="Record Stock Movement (Dispense, Return to Supplier, Adjust, Expired)" FontSize="16" FontWeight="SemiBold" />
+                        <TextBlock Text="Quick Stock Adjustment (Dispense, Return to Supplier, Adjust, Expired)" FontSize="16" FontWeight="SemiBold" />
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <TextBox Width="250" Text="{Binding StockLookupText}" PlaceholderText="Scan Barcode or Name + Enter">
                                 <TextBox.KeyBindings>
@@ -199,14 +340,14 @@
                             </ComboBox>
                         </StackPanel>
                         <ComboBox ItemsSource="{Binding AdjustTypes}" SelectedItem="{Binding AdjustType}" HorizontalAlignment="Stretch" />
-                        <TextBox Text="{Binding AdjustQuantity}" PlaceholderText="Quantity" />
+                        <TextBox Text="{Binding AdjustQuantity}" PlaceholderText="Quantity (Loose Units)" />
                         <TextBox Text="{Binding AdjustNotes}" PlaceholderText="Notes (Supplier Return Reason / Adjustment Note)" />
-                        <Button Content="Record Movement" Command="{Binding AdjustStockCommand}" HorizontalAlignment="Left" />
+                        <Button Classes="primary" Content="Record Movement" Command="{Binding AdjustStockCommand}" HorizontalAlignment="Left" />
                     </StackPanel>
                 </Border>
             </TabItem>
 
-            <!-- Tab 5: Expiring Batches -->
+            <!-- Tab 8: Expiring Batches -->
             <TabItem Header="Expiring Soon">
                 <DataGrid Margin="12" ItemsSource="{Binding ExpiringBatches}" AutoGenerateColumns="False" IsReadOnly="True">
                     <DataGrid.Columns>
@@ -219,7 +360,7 @@
                 </DataGrid>
             </TabItem>
 
-            <!-- Tab 6: Stock Ledger -->
+            <!-- Tab 9: Stock Ledger -->
             <TabItem Header="Stock Ledger">
                 <DataGrid Margin="12" ItemsSource="{Binding Transactions}" AutoGenerateColumns="False" IsReadOnly="True">
                     <DataGrid.Columns>

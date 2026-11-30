@@ -155,13 +155,138 @@ public class SqliteReportService : IReportService
         CancellationToken ct = default) =>
         _inner.GetSupplierReportAsync(from, to, supplierFilter, ct);
 
-    public Task<IReadOnlyList<SupplierBatchDetail>> GetSupplierBatchDetailsAsync(
+    public async Task<IReadOnlyList<SupplierBatchDetail>> GetSupplierBatchDetailsAsync(
         DateTime from,
         DateTime to,
         string? supplierFilter = null,
-        CancellationToken ct = default) =>
-        _inner.GetSupplierBatchDetailsAsync(from, to, supplierFilter, ct);
+        CancellationToken ct = default)
+    {
+        var utcStart = from.Date.ToUniversalTime();
+        var utcEnd = to.Date.AddDays(1).ToUniversalTime();
+
+        var txs = await _context.StockTransactions
+            .Include(t => t.Medicine)
+            .Where(t => t.TransactionDate >= utcStart && t.TransactionDate < utcEnd)
+            .OrderByDescending(t => t.TransactionDate)
+            .ToListAsync(ct);
+
+        var batchIds = txs.Where(t => t.BatchId.HasValue).Select(t => t.BatchId!.Value).Distinct().ToList();
+        var batches = await _context.MedicineBatches
+            .Where(b => batchIds.Contains(b.BatchId))
+            .ToDictionaryAsync(b => b.BatchId, ct);
+
+        var purchases = txs.Where(t => t.TransactionType == StockTransactionType.Purchase).ToList();
+        var returnsByBatch = txs
+            .Where(t => t.TransactionType == StockTransactionType.Returned && t.BatchId.HasValue)
+            .GroupBy(t => t.BatchId!.Value)
+            .ToDictionary(g => g.Key, g => g.Sum(x => Math.Abs(x.Quantity)));
+
+        var list = purchases.Select(tx =>
+        {
+            batches.TryGetValue(tx.BatchId ?? 0, out var batch);
+            var supplier = ResolveSupplier(batch, tx.Medicine);
+            var unitCost = batch?.PurchasePrice > 0 ? batch.PurchasePrice : (tx.Medicine?.PurchasePrice ?? 0m);
+            var returnedQty = batch is not null && returnsByBatch.TryGetValue(batch.BatchId, out var rq) ? rq : 0;
+
+            return new SupplierBatchDetail(
+                PurchaseDate: tx.TransactionDate.ToLocalTime(),
+                SupplierName: supplier,
+                MedicineName: tx.Medicine?.Name ?? "Unknown",
+                BatchNumber: batch?.BatchNumber ?? "-",
+                UnitsPurchased: tx.Quantity,
+                UnitsReturned: returnedQty,
+                TotalCost: tx.Quantity * unitCost);
+        }).ToList();
+
+        // Include standalone returns (e.g. from earlier batches or seeded stock without a batch)
+        var purchaseBatchSet = purchases.Where(p => p.BatchId.HasValue).Select(p => p.BatchId!.Value).ToHashSet();
+        foreach (var ret in txs.Where(t => t.TransactionType == StockTransactionType.Returned && (!t.BatchId.HasValue || !purchaseBatchSet.Contains(t.BatchId.Value))))
+        {
+            batches.TryGetValue(ret.BatchId ?? 0, out var batch);
+            list.Add(new SupplierBatchDetail(
+                PurchaseDate: ret.TransactionDate.ToLocalTime(),
+                SupplierName: ResolveSupplier(batch, ret.Medicine),
+                MedicineName: ret.Medicine?.Name ?? "Unknown",
+                BatchNumber: batch?.BatchNumber ?? "-",
+                UnitsPurchased: 0,
+                UnitsReturned: Math.Abs(ret.Quantity),
+                TotalCost: 0m));
+        }
+
+        if (!string.IsNullOrWhiteSpace(supplierFilter))
+        {
+            var term = supplierFilter.Trim();
+            list = list.Where(x =>
+                x.SupplierName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                x.MedicineName.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        return list;
+    }
+
+    public async Task<IReadOnlyList<SupplierMovementItem>> GetSupplierMovementsAsync(
+        DateTime from,
+        DateTime to,
+        string? supplierFilter = null,
+        CancellationToken ct = default)
+    {
+        var utcStart = from.Date.ToUniversalTime();
+        var utcEnd = to.Date.AddDays(1).ToUniversalTime();
+
+        var txs = await _context.StockTransactions
+            .Include(t => t.Medicine)
+            .Where(t => t.TransactionDate >= utcStart && t.TransactionDate < utcEnd)
+            .OrderByDescending(t => t.TransactionDate)
+            .ToListAsync(ct);
+
+        var batchIds = txs.Where(t => t.BatchId.HasValue).Select(t => t.BatchId!.Value).Distinct().ToList();
+        var batches = await _context.MedicineBatches
+            .Where(b => batchIds.Contains(b.BatchId))
+            .ToDictionaryAsync(b => b.BatchId, ct);
+
+        var items = txs.Select(tx =>
+        {
+            batches.TryGetValue(tx.BatchId ?? 0, out var batch);
+            return new SupplierMovementItem(
+                Date: tx.TransactionDate.ToLocalTime(),
+                SupplierName: ResolveSupplier(batch, tx.Medicine),
+                MedicineName: tx.Medicine?.Name ?? "Unknown",
+                BatchNumber: batch?.BatchNumber ?? "-",
+                MovementType: tx.TransactionType.ToString(),
+                Quantity: Math.Abs(tx.Quantity),
+                Notes: tx.Notes ?? string.Empty);
+        });
+
+        if (!string.IsNullOrWhiteSpace(supplierFilter))
+        {
+            var term = supplierFilter.Trim();
+            items = items.Where(x =>
+                x.SupplierName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                x.MedicineName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                x.MovementType.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return items.ToList();
+    }
+
+    private static string ResolveSupplier(MedicineBatch? batch, Medicine? medicine)
+    {
+        if (!string.IsNullOrWhiteSpace(batch?.Supplier))
+            return batch!.Supplier!.Trim();
+        if (!string.IsNullOrWhiteSpace(medicine?.Company))
+            return medicine!.Company!.Trim();
+        return "Unspecified";
+    }
 }
+
+public record SupplierMovementItem(
+    DateTime Date,
+    string SupplierName,
+    string MedicineName,
+    string BatchNumber,
+    string MovementType,
+    int Quantity,
+    string Notes);
 
 public class SqliteBillingRepository : IBillingRepository
 {

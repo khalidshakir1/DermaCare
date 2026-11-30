@@ -1,0 +1,210 @@
+using System;
+using System.Linq;
+using DermaCare.Core.Models;
+using MigraDoc.DocumentObjectModel;
+using MigraDoc.DocumentObjectModel.Tables;
+using MigraDoc.Rendering;
+
+namespace DermaCare.Avalonia.Helpers;
+
+public static class SalesSlipPdfExporter
+{
+    public static void ExportSalesSlip(
+        Invoice invoice,
+        ClinicProfile? clinic,
+        string outputPath,
+        string? staffName = null,
+        string? customerPhone = null,
+        decimal? cashTendered = null,
+        AppPosSettings? settings = null)
+    {
+        var template = settings?.ReceiptTemplate ?? ReceiptTemplateKind.Thermal80mm;
+        var doc = new Document();
+        var section = doc.AddSection();
+        if (template == ReceiptTemplateKind.A4)
+        {
+            section.PageSetup.PageFormat = PageFormat.A4;
+            section.PageSetup.LeftMargin = Unit.FromMillimeter(18);
+            section.PageSetup.RightMargin = Unit.FromMillimeter(18);
+            section.PageSetup.TopMargin = Unit.FromMillimeter(16);
+            section.PageSetup.BottomMargin = Unit.FromMillimeter(16);
+        }
+        else if (template == ReceiptTemplateKind.A5)
+        {
+            section.PageSetup.PageFormat = PageFormat.A5;
+            section.PageSetup.LeftMargin = Unit.FromMillimeter(12);
+            section.PageSetup.RightMargin = Unit.FromMillimeter(12);
+            section.PageSetup.TopMargin = Unit.FromMillimeter(12);
+            section.PageSetup.BottomMargin = Unit.FromMillimeter(12);
+        }
+        else
+        {
+            section.PageSetup.PageWidth = Unit.FromMillimeter(80);
+            section.PageSetup.PageHeight = Unit.FromMillimeter(210);
+            section.PageSetup.LeftMargin = Unit.FromMillimeter(4);
+            section.PageSetup.RightMargin = Unit.FromMillimeter(4);
+            section.PageSetup.TopMargin = Unit.FromMillimeter(5);
+            section.PageSetup.BottomMargin = Unit.FromMillimeter(5);
+        }
+
+        // Header: Sales Slip
+        var slipTitle = section.AddParagraph("Sales Slip");
+        slipTitle.Format.Alignment = ParagraphAlignment.Center;
+        slipTitle.Format.Font.Size = 13;
+        slipTitle.Format.Font.Bold = true;
+        slipTitle.Format.Font.Underline = Underline.Single;
+        slipTitle.Format.SpaceAfter = 6;
+
+        // Clinic Name, Address, Phone
+        var clinicName = string.IsNullOrWhiteSpace(clinic?.ClinicName) ? "DERMACARE CLINIC" : clinic!.ClinicName.ToUpperInvariant();
+        var cName = section.AddParagraph(clinicName);
+        cName.Format.Alignment = ParagraphAlignment.Center;
+        cName.Format.Font.Size = 12;
+        cName.Format.Font.Bold = true;
+
+        if (!string.IsNullOrWhiteSpace(clinic?.Address))
+        {
+            var addr = section.AddParagraph(clinic!.Address.ToUpperInvariant());
+            addr.Format.Alignment = ParagraphAlignment.Center;
+            addr.Format.Font.Size = 8.5;
+        }
+
+        if (!string.IsNullOrWhiteSpace(clinic?.Phone))
+        {
+            var ph = section.AddParagraph($"PH#: {clinic!.Phone}");
+            ph.Format.Alignment = ParagraphAlignment.Center;
+            ph.Format.Font.Size = 8.5;
+        }
+
+        AddDivider(section);
+
+        var billNo = string.IsNullOrWhiteSpace(invoice.BillNumber) ? $"{invoice.InvoiceId}" : invoice.BillNumber;
+        var payMethod = invoice.Payments.LastOrDefault()?.Method.ToString().ToUpperInvariant() ?? "CASH";
+        var saleType = invoice.PaidAmount > 0 ? $"{payMethod} SALE" : "CREDIT / UNPAID";
+        var dated = invoice.IssuedAt.ToLocalTime().ToString("dd-MMM-yyyy  h:mm tt");
+        var user = string.IsNullOrWhiteSpace(staffName) ? "ADMIN" : staffName.ToUpperInvariant();
+        var toName = string.IsNullOrWhiteSpace(invoice.DisplayCustomerName) ? "Cash Sales Customer" : invoice.DisplayCustomerName;
+        var toPhone = !string.IsNullOrWhiteSpace(customerPhone)
+            ? customerPhone
+            : (invoice.Patient?.Phone ?? string.Empty);
+
+        var meta = section.AddTable();
+        meta.Borders.Visible = false;
+        meta.AddColumn("3.8cm");
+        meta.AddColumn("3.4cm");
+
+        var r1 = meta.AddRow();
+        r1.Cells[0].AddParagraph($"Inv: {billNo}").Format.Font.Size = 8.5;
+        r1.Cells[1].AddParagraph($"Dated: {dated}").Format.Font.Size = 8;
+
+        var r2 = meta.AddRow();
+        r2.Cells[0].AddParagraph($"Type: {saleType}").Format.Font.Size = 8.5;
+        r2.Cells[1].AddParagraph($"User: {user}").Format.Font.Size = 8.5;
+
+        var r3 = meta.AddRow();
+        r3.Cells[0].AddParagraph($"To: {toName}").Format.Font.Size = 8.5;
+        r3.Cells[1].AddParagraph($"Ph: {toPhone}").Format.Font.Size = 8.5;
+
+        AddDivider(section);
+
+        // 5-column Items Table: Qty | Item | Rate | Dis | Total
+        var table = section.AddTable();
+        table.Borders.Visible = false;
+        table.AddColumn("1.0cm");
+        table.AddColumn("2.8cm");
+        table.AddColumn("1.2cm");
+        table.AddColumn("0.9cm");
+        table.AddColumn("1.3cm");
+
+        var hdr = table.AddRow();
+        hdr.Borders.Bottom.Width = 0.75;
+        hdr.Borders.Top.Width = 0.75;
+        SetCell(hdr.Cells[0], "Qty", true, ParagraphAlignment.Left, 8.5);
+        SetCell(hdr.Cells[1], "Item", true, ParagraphAlignment.Left, 8.5);
+        SetCell(hdr.Cells[2], "Rate", true, ParagraphAlignment.Right, 8.5);
+        SetCell(hdr.Cells[3], "Dis", true, ParagraphAlignment.Right, 8.5);
+        SetCell(hdr.Cells[4], "Total", true, ParagraphAlignment.Right, 8.5);
+
+        foreach (var item in invoice.Items)
+        {
+            var row = table.AddRow();
+            row.Borders.Bottom.Width = 0.25;
+            row.Borders.Bottom.Style = BorderStyle.DashSmallGap;
+            SetCell(row.Cells[0], $"{item.Quantity:N2}", false, ParagraphAlignment.Left, 8);
+            SetCell(row.Cells[1], item.Description, false, ParagraphAlignment.Left, 8);
+            SetCell(row.Cells[2], $"{item.UnitPrice:N2}", false, ParagraphAlignment.Right, 8);
+            SetCell(row.Cells[3], item.EffectiveDiscount > 0 ? $"{item.EffectiveDiscount:N2}" : string.Empty, false, ParagraphAlignment.Right, 8);
+            SetCell(row.Cells[4], $"{item.LineTotal:N2}", false, ParagraphAlignment.Right, 8);
+        }
+
+        var paid = cashTendered is > 0 ? cashTendered.Value : invoice.PaidAmount;
+        var balanceOrChange = paid >= invoice.TotalAmount
+            ? paid - invoice.TotalAmount
+            : invoice.BalanceDue;
+        var balanceLabel = paid > invoice.TotalAmount ? "Your Balance:" : "Balance Due:";
+
+        var totals = section.AddTable();
+        totals.Borders.Visible = false;
+        totals.AddColumn("2.3cm");
+        totals.AddColumn("2.5cm");
+        totals.AddColumn("2.4cm");
+
+        var t1 = totals.AddRow();
+        t1.Cells[0].AddParagraph($"Items Count: {invoice.Items.Count}").Format.Font.Size = 8;
+        SetCell(t1.Cells[1], "Gross Total:", false, ParagraphAlignment.Right, 8.5);
+        SetCell(t1.Cells[2], $"Rs {invoice.Subtotal:N2}", false, ParagraphAlignment.Right, 8.5);
+
+        var t2 = totals.AddRow();
+        SetCell(t2.Cells[1], "Discount:", false, ParagraphAlignment.Right, 8.5);
+        SetCell(t2.Cells[2], $"Rs {invoice.DiscountAmount:N2}", false, ParagraphAlignment.Right, 8.5);
+
+        var t3 = totals.AddRow();
+        t3.Borders.Top.Width = 0.5;
+        SetCell(t3.Cells[1], "Net Total:", true, ParagraphAlignment.Right, 9.5);
+        SetCell(t3.Cells[2], $"Rs {invoice.TotalAmount:N2}", true, ParagraphAlignment.Right, 9.5);
+
+        var t4 = totals.AddRow();
+        SetCell(t4.Cells[1], "You Paid:", true, ParagraphAlignment.Right, 8.5);
+        SetCell(t4.Cells[2], $"Rs {paid:N2}", false, ParagraphAlignment.Right, 8.5);
+
+        var t5 = totals.AddRow();
+        t5.Borders.Top.Width = 0.25;
+        SetCell(t5.Cells[1], balanceLabel, true, ParagraphAlignment.Right, 8.5);
+        SetCell(t5.Cells[2], $"Rs {balanceOrChange:N2}", false, ParagraphAlignment.Right, 8.5);
+
+        AddDivider(section);
+
+        var thanks = section.AddParagraph("THANK YOU");
+        thanks.Format.Alignment = ParagraphAlignment.Center;
+        thanks.Format.Font.Size = 9.5;
+        thanks.Format.Font.Bold = true;
+
+        var footerText = string.IsNullOrWhiteSpace(settings?.ReceiptFooterText)
+            ? "End of Bill.."
+            : settings!.ReceiptFooterText;
+        var end = section.AddParagraph(footerText);
+        end.Format.Alignment = ParagraphAlignment.Center;
+        end.Format.Font.Size = 8;
+
+        var renderer = new PdfDocumentRenderer { Document = doc };
+        renderer.RenderDocument();
+        renderer.PdfDocument.Save(outputPath);
+    }
+
+    private static void AddDivider(Section section)
+    {
+        var p = section.AddParagraph("----------------------------------------------------------------");
+        p.Format.Alignment = ParagraphAlignment.Center;
+        p.Format.Font.Size = 7;
+        p.Format.SpaceBefore = 2;
+        p.Format.SpaceAfter = 2;
+    }
+
+    private static void SetCell(Cell cell, string text, bool bold, ParagraphAlignment align, double size)
+    {
+        var p = cell.AddParagraph(text);
+        p.Format.Alignment = align;
+        p.Format.Font.Size = size;
+        p.Format.Font.Bold = bold;
+    }
+}

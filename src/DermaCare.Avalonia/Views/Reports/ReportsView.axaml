@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DermaCare.Avalonia.ViewModels.Reports"
+             xmlns:helpers="using:DermaCare.Avalonia.Helpers"
              xmlns:interfaces="using:DermaCare.Core.Interfaces"
              xmlns:models="using:DermaCare.Core.Models"
              x:Class="DermaCare.Avalonia.Views.Reports.ReportsView"
@@ -78,7 +79,9 @@
                         <TextBlock Text="{Binding TotalSupplierPurchaseCost, StringFormat='Total Purchased: Rs. {0:N0}'}"
                                    FontWeight="Bold" Foreground="#1565C0" VerticalAlignment="Center" Margin="0,0,16,0" />
                         <TextBlock Text="{Binding TotalSupplierReturnedUnits, StringFormat='Total Returned: {0} units'}"
-                                   FontWeight="Bold" Foreground="#EF6C00" VerticalAlignment="Center" />
+                                   FontWeight="Bold" Foreground="#EF6C00" VerticalAlignment="Center" Margin="0,0,16,0" />
+                        <TextBlock Text="{Binding TotalSupplierDispensedUnits, StringFormat='Total Dispensed: {0} units'}"
+                                   FontWeight="Bold" Foreground="#00796B" VerticalAlignment="Center" />
                     </WrapPanel>
                     <DataGrid Grid.Row="1" ItemsSource="{Binding SupplierReports}" AutoGenerateColumns="False" IsReadOnly="True" Margin="0,0,0,10">
                         <DataGrid.Columns>
@@ -90,16 +93,16 @@
                             <DataGridTextColumn Header="Units Returned" Binding="{Binding UnitsReturned}" MinWidth="115" Width="Auto" x:DataType="interfaces:SupplierReportSummary" />
                         </DataGrid.Columns>
                     </DataGrid>
-                    <TextBlock Grid.Row="2" Text="Supplier Buying &amp; Return Details" FontWeight="SemiBold" Margin="0,0,0,6" />
-                    <DataGrid Grid.Row="3" ItemsSource="{Binding SupplierBatchDetails}" AutoGenerateColumns="False" IsReadOnly="True">
+                    <TextBlock Grid.Row="2" Text="Stock Movements (Purchases, Returns &amp; Dispenses)" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <DataGrid Grid.Row="3" ItemsSource="{Binding SupplierMovements}" AutoGenerateColumns="False" IsReadOnly="True">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Purchase Date" Binding="{Binding PurchaseDate, StringFormat='dd/MM/yyyy'}" MinWidth="115" Width="Auto" x:DataType="interfaces:SupplierBatchDetail" />
-                            <DataGridTextColumn Header="Supplier / Brand" Binding="{Binding SupplierName}" MinWidth="150" Width="Auto" x:DataType="interfaces:SupplierBatchDetail" />
-                            <DataGridTextColumn Header="Medicine" Binding="{Binding MedicineName}" MinWidth="170" Width="*" x:DataType="interfaces:SupplierBatchDetail" />
-                            <DataGridTextColumn Header="Batch #" Binding="{Binding BatchNumber}" MinWidth="100" Width="Auto" x:DataType="interfaces:SupplierBatchDetail" />
-                            <DataGridTextColumn Header="Units Purchased" Binding="{Binding UnitsPurchased}" MinWidth="120" Width="Auto" x:DataType="interfaces:SupplierBatchDetail" />
-                            <DataGridTextColumn Header="Units Returned" Binding="{Binding UnitsReturned}" MinWidth="115" Width="Auto" x:DataType="interfaces:SupplierBatchDetail" />
-                            <DataGridTextColumn Header="Purchase Cost" Binding="{Binding TotalCost, StringFormat='Rs. {0:N0}'}" MinWidth="120" Width="Auto" x:DataType="interfaces:SupplierBatchDetail" />
+                            <DataGridTextColumn Header="Date &amp; Time" Binding="{Binding Date, StringFormat='dd/MM/yyyy HH:mm'}" MinWidth="135" Width="Auto" x:DataType="helpers:SupplierMovementItem" />
+                            <DataGridTextColumn Header="Type" Binding="{Binding MovementType}" MinWidth="95" Width="Auto" x:DataType="helpers:SupplierMovementItem" />
+                            <DataGridTextColumn Header="Supplier / Brand" Binding="{Binding SupplierName}" MinWidth="140" Width="Auto" x:DataType="helpers:SupplierMovementItem" />
+                            <DataGridTextColumn Header="Medicine" Binding="{Binding MedicineName}" MinWidth="160" Width="*" x:DataType="helpers:SupplierMovementItem" />
+                            <DataGridTextColumn Header="Batch #" Binding="{Binding BatchNumber}" MinWidth="95" Width="Auto" x:DataType="helpers:SupplierMovementItem" />
+                            <DataGridTextColumn Header="Qty" Binding="{Binding Quantity}" MinWidth="65" Width="Auto" x:DataType="helpers:SupplierMovementItem" />
+                            <DataGridTextColumn Header="Notes" Binding="{Binding Notes}" MinWidth="140" Width="Auto" x:DataType="helpers:SupplierMovementItem" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>

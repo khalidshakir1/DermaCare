@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
+using DermaCare.Avalonia.Helpers;
 using DermaCare.Core.Interfaces;
 using DermaCare.Core.Models;
 
@@ -15,8 +16,10 @@ public class SettingsViewModel : ViewModelBase
 {
     private readonly IAdminService _adminService;
     private readonly ICurrentSession _session;
+    private readonly PharmacyPosStore _posStore;
 
     private ClinicProfile _clinicProfile = new();
+    private AppPosSettings _posSettings = new();
     private string _newUsername = string.Empty;
     private string _newFullName = string.Empty;
     private string _newPassword = string.Empty;
@@ -40,10 +43,14 @@ public class SettingsViewModel : ViewModelBase
     private readonly AsyncRelayCommand _toggleServiceActiveCommand;
     private readonly AsyncRelayCommand _deleteServiceCommand;
 
-    public SettingsViewModel(IAdminService adminService, ICurrentSession session)
+    public SettingsViewModel(IAdminService adminService, ICurrentSession session, PharmacyPosStore posStore)
     {
         _adminService = adminService;
         _session = session;
+        _posStore = posStore;
+
+        SearchMatchModes = Enum.GetValues<SearchMatchMode>();
+        ReceiptTemplates = Enum.GetValues<ReceiptTemplateKind>();
 
         Roles = new ObservableCollection<Role>();
         Users = new ObservableCollection<User>();
@@ -52,6 +59,11 @@ public class SettingsViewModel : ViewModelBase
         AuditLogs = new ObservableCollection<AuditLog>();
 
         SaveProfileCommand = new AsyncRelayCommand(SaveProfileAsync);
+        SavePosSettingsCommand = new RelayCommand(() =>
+        {
+            _posStore.SaveSettings(PosSettings);
+            StatusMessage = "POS & Receipt settings saved.";
+        });
         CreateUserCommand = new AsyncRelayCommand(CreateUserAsync);
         _toggleUserActiveCommand = new AsyncRelayCommand(ToggleUserActiveAsync, () => SelectedUser is not null);
         _approveDoctorCommand = new AsyncRelayCommand(ApproveDoctorAsync, () => SelectedPendingDoctor is not null);
@@ -72,6 +84,9 @@ public class SettingsViewModel : ViewModelBase
     public ObservableCollection<AuditLog> AuditLogs { get; }
 
     public ClinicProfile ClinicProfile { get => _clinicProfile; set => SetProperty(ref _clinicProfile, value); }
+    public AppPosSettings PosSettings { get => _posSettings; set => SetProperty(ref _posSettings, value); }
+    public System.Collections.Generic.IReadOnlyList<SearchMatchMode> SearchMatchModes { get; }
+    public System.Collections.Generic.IReadOnlyList<ReceiptTemplateKind> ReceiptTemplates { get; }
     public string NewUsername { get => _newUsername; set => SetProperty(ref _newUsername, value); }
     public string NewFullName { get => _newFullName; set => SetProperty(ref _newFullName, value); }
     public string NewPassword { get => _newPassword; set => SetProperty(ref _newPassword, value); }
@@ -133,6 +148,7 @@ public class SettingsViewModel : ViewModelBase
     }
 
     public ICommand SaveProfileCommand { get; }
+    public ICommand SavePosSettingsCommand { get; }
     public ICommand CreateUserCommand { get; }
     public ICommand ToggleUserActiveCommand => _toggleUserActiveCommand;
     public ICommand ApproveDoctorCommand => _approveDoctorCommand;
@@ -146,12 +162,14 @@ public class SettingsViewModel : ViewModelBase
     private async Task LoadAsync()
     {
         var profile = await _adminService.GetClinicProfileAsync();
+        var posSettings = _posStore.GetSettings();
         var roles = await _adminService.GetRolesAsync();
         var logs = await _adminService.GetRecentAuditLogsAsync();
 
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
             ClinicProfile = profile;
+            PosSettings = posSettings;
             Roles.Clear();
             foreach (var r in roles) Roles.Add(r);
             SelectedRole = Roles.FirstOrDefault();

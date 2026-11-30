@@ -98,6 +98,19 @@
                 </DataGrid>
             </TabItem>
 
+            <TabItem Header="POS &amp; Receipt Settings">
+                <StackPanel Margin="16" MaxWidth="540" Spacing="12">
+                    <TextBox Text="{Binding PosSettings.ExpiryAlertDaysAhead}" PlaceholderText="Expiry Alert Days Ahead (e.g. 60 or 120)" />
+                    <ComboBox ItemsSource="{Binding SearchMatchModes}" SelectedItem="{Binding PosSettings.SearchMatchMode}" HorizontalAlignment="Stretch" />
+                    <CheckBox Content="Show Only In-Stock Items (Qty &gt; 0) in POS" IsChecked="{Binding PosSettings.ShowOnlyInStockInPos}" />
+                    <CheckBox Content="Allow Selling Below Cost Price (Override Guardrail)" IsChecked="{Binding PosSettings.AllowBelowCostSale}" />
+                    <ComboBox ItemsSource="{Binding ReceiptTemplates}" SelectedItem="{Binding PosSettings.ReceiptTemplate}" HorizontalAlignment="Stretch" />
+                    <TextBox Text="{Binding PosSettings.ReceiptFooterText}" PlaceholderText="Receipt Footer / Return Policy Text" />
+                    <CheckBox Content="Show Payment Breakdown on Receipt" IsChecked="{Binding PosSettings.ShowPaymentBreakdownOnReceipt}" />
+                    <Button Classes="primary" Content="Save POS Settings" Command="{Binding SavePosSettingsCommand}" HorizontalAlignment="Left" />
+                </StackPanel>
+            </TabItem>
+
             <TabItem Header="Database Backup">
                 <StackPanel Margin="16" MaxWidth="520" Spacing="12">
                     <TextBox Text="{Binding BackupFolder}" PlaceholderText="Backup Destination Folder" />

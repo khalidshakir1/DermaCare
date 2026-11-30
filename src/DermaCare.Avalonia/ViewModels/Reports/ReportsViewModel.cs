@@ -50,6 +50,7 @@ public class ReportsViewModel : ViewModelBase
         RevenueByMethod = new ObservableCollection<PaymentMethodSummary>();
         SupplierReports = new ObservableCollection<SupplierReportSummary>();
         SupplierBatchDetails = new ObservableCollection<SupplierBatchDetail>();
+        SupplierMovements = new ObservableCollection<SupplierMovementItem>();
 
         DailyClosingCommand = new AsyncRelayCommand(async () =>
         {
@@ -83,12 +84,14 @@ public class ReportsViewModel : ViewModelBase
     public ObservableCollection<PaymentMethodSummary> RevenueByMethod { get; }
     public ObservableCollection<SupplierReportSummary> SupplierReports { get; }
     public ObservableCollection<SupplierBatchDetail> SupplierBatchDetails { get; }
+    public ObservableCollection<SupplierMovementItem> SupplierMovements { get; }
 
     public DateTime FromDate { get => _fromDate; set => SetProperty(ref _fromDate, value); }
     public DateTime ToDate { get => _toDate; set => SetProperty(ref _toDate, value); }
     public string? SupplierFilter { get => _supplierFilter; set => SetProperty(ref _supplierFilter, value); }
     public decimal TotalSupplierPurchaseCost => SupplierReports.Sum(s => s.PurchaseCost);
-    public int TotalSupplierReturnedUnits => SupplierReports.Sum(s => s.UnitsReturned);
+    public int TotalSupplierReturnedUnits => SupplierMovements.Where(m => m.MovementType == nameof(StockTransactionType.Returned)).Sum(m => m.Quantity);
+    public int TotalSupplierDispensedUnits => SupplierMovements.Where(m => m.MovementType == nameof(StockTransactionType.Dispensed)).Sum(m => m.Quantity);
 
     public int TotalAppointments => _summary?.TotalAppointments ?? 0;
     public int CompletedAppointments => _summary?.CompletedAppointments ?? 0;
@@ -118,6 +121,9 @@ public class ReportsViewModel : ViewModelBase
             var summary = await _reportService.GenerateSummaryAsync(FromDate, ToDate);
             var supplierRows = await _reportService.GetSupplierReportAsync(FromDate, ToDate, SupplierFilter);
             var detailRows = await _reportService.GetSupplierBatchDetailsAsync(FromDate, ToDate, SupplierFilter);
+            var movementRows = _reportService is SqliteReportService sqliteReport
+                ? await sqliteReport.GetSupplierMovementsAsync(FromDate, ToDate, SupplierFilter)
+                : Array.Empty<SupplierMovementItem>();
 
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
@@ -138,6 +144,9 @@ public class ReportsViewModel : ViewModelBase
                 SupplierBatchDetails.Clear();
                 foreach (var d in detailRows) SupplierBatchDetails.Add(d);
 
+                SupplierMovements.Clear();
+                foreach (var mv in movementRows) SupplierMovements.Add(mv);
+
                 OnPropertyChanged(nameof(TotalAppointments));
                 OnPropertyChanged(nameof(CompletedAppointments));
                 OnPropertyChanged(nameof(NewPatients));
@@ -145,6 +154,7 @@ public class ReportsViewModel : ViewModelBase
                 OnPropertyChanged(nameof(TotalCollected));
                 OnPropertyChanged(nameof(TotalSupplierPurchaseCost));
                 OnPropertyChanged(nameof(TotalSupplierReturnedUnits));
+                OnPropertyChanged(nameof(TotalSupplierDispensedUnits));
 
                 _exportExcelCommand.NotifyCanExecuteChanged();
                 _exportPdfCommand.NotifyCanExecuteChanged();
