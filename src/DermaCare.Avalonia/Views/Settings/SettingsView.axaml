@@ -1,0 +1,111 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DermaCare.Avalonia.ViewModels.Settings"
+             xmlns:models="using:DermaCare.Core.Models"
+             x:Class="DermaCare.Avalonia.Views.Settings.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+
+    <Grid Margin="20" RowDefinitions="*,Auto">
+
+        <TabControl Grid.Row="0">
+            <TabItem Header="Clinic Profile">
+                <StackPanel Margin="16" MaxWidth="520" Spacing="12">
+                    <TextBox Text="{Binding ClinicProfile.ClinicName}" PlaceholderText="Clinic Name" />
+                    <TextBox Text="{Binding ClinicProfile.DoctorName}" PlaceholderText="Clinic Doctor Name" />
+                    <TextBox Text="{Binding ClinicProfile.Address}" PlaceholderText="Address" />
+                    <TextBox Text="{Binding ClinicProfile.Phone}" PlaceholderText="Phone" />
+                    <TextBox Text="{Binding ClinicProfile.Email}" PlaceholderText="Email" />
+                    <Button Content="Save Clinic Profile" Command="{Binding SaveProfileCommand}" HorizontalAlignment="Left" />
+                </StackPanel>
+            </TabItem>
+
+            <TabItem Header="Users">
+                <Grid Margin="16" RowDefinitions="Auto,*">
+                    <WrapPanel Grid.Row="0" Margin="0,0,0,12">
+                        <TextBox Width="140" Text="{Binding NewUsername}" PlaceholderText="Username" Margin="0,0,8,4" />
+                        <TextBox Width="170" Text="{Binding NewFullName}" PlaceholderText="Full Name" Margin="0,0,8,4" />
+                        <TextBox Width="140" Text="{Binding NewPassword}" PlaceholderText="Password" Margin="0,0,8,4" />
+                        <ComboBox Width="140" ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}" Margin="0,0,8,4">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="models:Role">
+                                    <TextBlock Text="{Binding RoleName}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Content="Add User" Command="{Binding CreateUserCommand}" Margin="0,0,8,4" />
+                        <Button Content="Toggle Active" Command="{Binding ToggleUserActiveCommand}" Margin="0,0,0,4" />
+                    </WrapPanel>
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" AutoGenerateColumns="False" IsReadOnly="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Username" Binding="{Binding Username}" Width="140" x:DataType="models:User" />
+                            <DataGridTextColumn Header="Full Name" Binding="{Binding FullName}" Width="200" x:DataType="models:User" />
+                            <DataGridTextColumn Header="Role" Binding="{Binding Role.RoleName}" Width="130" x:DataType="models:User" />
+                            <DataGridCheckBoxColumn Header="Active" Binding="{Binding IsActive}" Width="*" x:DataType="models:User" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Doctor Approvals">
+                <Grid Margin="16" RowDefinitions="Auto,*">
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+                        <Button Classes="primary" Content="Approve Selected Doctor" Command="{Binding ApproveDoctorCommand}" />
+                        <Button Content="Reject Selected" Command="{Binding RejectDoctorCommand}" />
+                    </StackPanel>
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding PendingDoctors}" SelectedItem="{Binding SelectedPendingDoctor}" AutoGenerateColumns="False" IsReadOnly="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Full Name" Binding="{Binding FullName}" Width="200" x:DataType="models:User" />
+                            <DataGridTextColumn Header="Username" Binding="{Binding Username}" Width="150" x:DataType="models:User" />
+                            <DataGridTextColumn Header="PMDC #" Binding="{Binding DoctorProfile.PMDCNumber}" Width="140" x:DataType="models:User" />
+                            <DataGridTextColumn Header="Specialization" Binding="{Binding DoctorProfile.Specialization}" Width="160" x:DataType="models:User" />
+                            <DataGridTextColumn Header="Phone" Binding="{Binding DoctorProfile.Phone}" Width="*" x:DataType="models:User" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Fee Schedule &amp; Services">
+                <Grid Margin="16" RowDefinitions="Auto,*">
+                    <WrapPanel Grid.Row="0" Margin="0,0,0,12">
+                        <TextBox Width="210" Text="{Binding NewServiceName}" PlaceholderText="Service / Consultation Name" Margin="0,0,8,6" />
+                        <TextBox Width="110" Text="{Binding NewServicePrice}" PlaceholderText="Fee (Rs.)" Margin="0,0,8,6" />
+                        <TextBox Width="130" Text="{Binding NewServiceCategory}" PlaceholderText="Category" Margin="0,0,8,6" />
+                        <Button Content="Add New" Command="{Binding AddServiceCommand}" Margin="0,0,6,6" />
+                        <Button Content="Update Selected" Command="{Binding UpdateServiceCommand}" Margin="0,0,6,6" />
+                        <Button Content="Toggle Active" Command="{Binding ToggleServiceActiveCommand}" Margin="0,0,6,6" />
+                        <Button Content="Delete" Command="{Binding DeleteServiceCommand}" Margin="0,0,0,6" />
+                    </WrapPanel>
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding Services}" SelectedItem="{Binding SelectedService}" AutoGenerateColumns="False" IsReadOnly="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Service / Consultation" Binding="{Binding ServiceName}" Width="240" x:DataType="models:ServiceItem" />
+                            <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="150" x:DataType="models:ServiceItem" />
+                            <DataGridTextColumn Header="Fee (PKR)" Binding="{Binding DefaultPrice, StringFormat='Rs. {0:N0}'}" Width="120" x:DataType="models:ServiceItem" />
+                            <DataGridCheckBoxColumn Header="Active" Binding="{Binding IsActive}" Width="*" x:DataType="models:ServiceItem" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Audit Logs">
+                <DataGrid Margin="16" ItemsSource="{Binding AuditLogs}" AutoGenerateColumns="False" IsReadOnly="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Timestamp" Binding="{Binding Timestamp}" Width="170" x:DataType="models:AuditLog" />
+                        <DataGridTextColumn Header="User ID" Binding="{Binding UserId}" Width="90" x:DataType="models:AuditLog" />
+                        <DataGridTextColumn Header="Action" Binding="{Binding Action}" Width="120" x:DataType="models:AuditLog" />
+                        <DataGridTextColumn Header="Table" Binding="{Binding TableName}" Width="140" x:DataType="models:AuditLog" />
+                        <DataGridTextColumn Header="Record ID" Binding="{Binding RecordId}" Width="*" x:DataType="models:AuditLog" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+
+            <TabItem Header="Database Backup">
+                <StackPanel Margin="16" MaxWidth="520" Spacing="12">
+                    <TextBox Text="{Binding BackupFolder}" PlaceholderText="Backup Destination Folder" />
+                    <Button Content="Run Database Backup Now" Command="{Binding BackupCommand}" HorizontalAlignment="Left" />
+                </StackPanel>
+            </TabItem>
+        </TabControl>
+
+        <TextBlock Grid.Row="1" Text="{Binding StatusMessage}" FontWeight="SemiBold" Margin="4,12,0,0" />
+    </Grid>
+</UserControl>

@@ -1,0 +1,72 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DermaCare.Avalonia.ViewModels.Patients"
+             xmlns:models="using:DermaCare.Core.Models"
+             x:Class="DermaCare.Avalonia.Views.Patients.PatientProfileView"
+             x:DataType="vm:PatientProfileViewModel">
+
+    <Grid Margin="20" RowDefinitions="Auto,*">
+
+        <Border Grid.Row="0"
+                Padding="20"
+                Margin="0,0,0,16"
+                CornerRadius="8"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                BorderThickness="1">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                    <Button Content="Edit" Command="{Binding EditCommand}" />
+                    <Button Content="Back to List" Command="{Binding BackCommand}" />
+                </StackPanel>
+
+                <StackPanel>
+                    <TextBlock Text="{Binding Patient.FullName}" FontSize="22" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Patient.PatientCode}" FontSize="14" Opacity="0.7" Margin="0,2,0,8" />
+                    <WrapPanel>
+                        <TextBlock Text="{Binding Patient.Phone, StringFormat='Phone: {0}   '}" />
+                        <TextBlock Text="{Binding Patient.Gender, StringFormat='Gender: {0}   '}" />
+                        <TextBlock Text="{Binding Patient.SkinType, StringFormat='Skin Type: {0}'}" />
+                    </WrapPanel>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <TabControl Grid.Row="1">
+            <TabItem Header="Appointments">
+                <DataGrid ItemsSource="{Binding Appointments}" AutoGenerateColumns="False" IsReadOnly="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Date" Binding="{Binding AppointmentDate, StringFormat=d}" Width="120" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Time" Binding="{Binding AppointmentTime}" Width="100" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="130" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="120" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Notes" Binding="{Binding Notes}" Width="*" x:DataType="models:Appointment" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+
+            <TabItem Header="Medical Records">
+                <DataGrid ItemsSource="{Binding MedicalRecords}" AutoGenerateColumns="False" IsReadOnly="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Date" Binding="{Binding CreatedAt, StringFormat=d}" Width="120" x:DataType="models:MedicalRecord" />
+                        <DataGridTextColumn Header="Chief Complaint" Binding="{Binding ChiefComplaint}" Width="200" x:DataType="models:MedicalRecord" />
+                        <DataGridTextColumn Header="Diagnosis" Binding="{Binding Diagnosis}" Width="200" x:DataType="models:MedicalRecord" />
+                        <DataGridTextColumn Header="ICD-10" Binding="{Binding ICD10Code}" Width="100" x:DataType="models:MedicalRecord" />
+                        <DataGridTextColumn Header="Treatment Plan" Binding="{Binding TreatmentPlan}" Width="*" x:DataType="models:MedicalRecord" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+
+            <TabItem Header="Billing &amp; Invoices">
+                <DataGrid ItemsSource="{Binding Invoices}" AutoGenerateColumns="False" IsReadOnly="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Invoice #" Binding="{Binding InvoiceId}" Width="100" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Issued" Binding="{Binding IssuedAt, StringFormat=d}" Width="120" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Total" Binding="{Binding TotalAmount, StringFormat=C}" Width="120" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Paid" Binding="{Binding PaidAmount, StringFormat=C}" Width="120" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="*" x:DataType="models:Invoice" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

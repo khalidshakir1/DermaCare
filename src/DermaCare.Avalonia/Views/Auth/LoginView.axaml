@@ -1,0 +1,142 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:authVm="using:DermaCare.Avalonia.ViewModels.Auth"
+             xmlns:controls="using:DermaCare.Avalonia.Controls"
+             x:Class="DermaCare.Avalonia.Views.Auth.LoginView"
+             x:DataType="authVm:LoginViewModel">
+
+    <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <Border Classes="card"
+                    Width="420"
+                    Padding="32"
+                    Margin="16"
+                    CornerRadius="14"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <StackPanel>
+                    <Border Background="#1800897B"
+                            CornerRadius="14"
+                            Width="52"
+                            Height="52"
+                            HorizontalAlignment="Center"
+                            Margin="0,0,0,12">
+                        <controls:MaterialIcon Kind="Stethoscope" Width="28" Height="28" Fill="#00897B" />
+                    </Border>
+
+                    <TextBlock Text="DermaCare Clinic"
+                               FontSize="24"
+                               FontWeight="Bold"
+                               HorizontalAlignment="Center"
+                               Margin="0,0,0,4" />
+
+                    <!-- Sign In Mode -->
+                    <StackPanel IsVisible="{Binding IsLoginMode}">
+                        <TextBlock Text="Sign in to continue"
+                                   FontSize="13"
+                                   HorizontalAlignment="Center"
+                                   Opacity="0.7"
+                                   Margin="0,0,0,24" />
+
+                        <TextBox Text="{Binding Username}"
+                                 PlaceholderText="Username"
+                                 Margin="0,0,0,14" />
+
+                        <TextBox Text="{Binding Password}"
+                                 PlaceholderText="Password"
+                                 PasswordChar="•"
+                                 Margin="0,0,0,16" />
+
+                        <TextBlock Text="{Binding SuccessMessage}"
+                                   Foreground="#2E7D32"
+                                   IsVisible="{Binding HasSuccess}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,12" />
+
+                        <TextBlock Text="{Binding ErrorMessage}"
+                                   Foreground="#D32F2F"
+                                   IsVisible="{Binding HasError}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,12" />
+
+                        <Button Classes="primary"
+                                Content="Sign In"
+                                Command="{Binding LoginCommand}"
+                                IsDefault="True"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Height="42"
+                                Margin="0,4,0,12" />
+
+                        <Button Content="New Doctor? Register Here"
+                                Command="{Binding ToggleModeCommand}"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Foreground="#00897B"
+                                HorizontalAlignment="Center" />
+                    </StackPanel>
+
+                    <!-- Doctor Registration Mode -->
+                    <StackPanel IsVisible="{Binding IsRegisterMode}">
+                        <TextBlock Text="Doctor Registration (Requires Admin Approval)"
+                                   FontSize="13"
+                                   HorizontalAlignment="Center"
+                                   Opacity="0.7"
+                                   Margin="0,0,0,20" />
+
+                        <TextBox Text="{Binding FullName}"
+                                 PlaceholderText="Full Name (e.g. Dr. Ayesha Khan) *"
+                                 Margin="0,0,0,12" />
+
+                        <TextBox Text="{Binding PMDCNumber}"
+                                 PlaceholderText="PMDC Registration Number *"
+                                 Margin="0,0,0,12" />
+
+                        <TextBox Text="{Binding Specialization}"
+                                 PlaceholderText="Specialization"
+                                 Margin="0,0,0,12" />
+
+                        <TextBox Text="{Binding Phone}"
+                                 PlaceholderText="Phone (03XX-XXXXXXX) *"
+                                 Margin="0,0,0,12" />
+
+                        <TextBox Text="{Binding Username}"
+                                 PlaceholderText="Username *"
+                                 Margin="0,0,0,12" />
+
+                        <TextBox Text="{Binding Password}"
+                                 PlaceholderText="Password (min 6 chars) *"
+                                 PasswordChar="•"
+                                 Margin="0,0,0,12" />
+
+                        <TextBox Text="{Binding ConfirmPassword}"
+                                 PlaceholderText="Confirm Password *"
+                                 PasswordChar="•"
+                                 Margin="0,0,0,12" />
+
+                        <TextBlock Text="{Binding ErrorMessage}"
+                                   Foreground="#D32F2F"
+                                   IsVisible="{Binding HasError}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,12" />
+
+                        <Button Classes="primary"
+                                Content="Submit Registration"
+                                Command="{Binding RegisterDoctorCommand}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Height="42"
+                                Margin="0,4,0,10" />
+
+                        <Button Content="Back to Sign In"
+                                Command="{Binding ToggleModeCommand}"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Foreground="#00897B"
+                                HorizontalAlignment="Center" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

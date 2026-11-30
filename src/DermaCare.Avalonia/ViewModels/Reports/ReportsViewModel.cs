@@ -1,0 +1,207 @@
+using System;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Input;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.Input;
+using DermaCare.Avalonia.Helpers;
+using DermaCare.Core.Interfaces;
+using DermaCare.Core.Models;
+using DermaCare.Reports;
+
+namespace DermaCare.Avalonia.ViewModels.Reports;
+
+public class ReportsViewModel : ViewModelBase
+{
+    private readonly IReportService _reportService;
+    private readonly IBillingService _billingService;
+    private readonly IFileDialogService _fileDialogService;
+    private readonly ExcelReportExporter _excelExporter;
+    private readonly PdfReportExporter _pdfExporter;
+    private readonly SemaphoreSlim _loadLock = new(1, 1);
+
+    private DateTime _fromDate = DateTime.Today.AddDays(-6);
+    private DateTime _toDate = DateTime.Today;
+    private string? _supplierFilter;
+    private ClinicReportSummary? _summary;
+    private string? _statusMessage;
+
+    private readonly AsyncRelayCommand _exportExcelCommand;
+    private readonly AsyncRelayCommand _exportPdfCommand;
+    private readonly AsyncRelayCommand _exportSupplierPdfCommand;
+
+    public ReportsViewModel(
+        IReportService reportService,
+        IBillingService billingService,
+        IFileDialogService fileDialogService,
+        ExcelReportExporter excelExporter,
+        PdfReportExporter pdfExporter)
+    {
+        _reportService = reportService;
+        _billingService = billingService;
+        _fileDialogService = fileDialogService;
+        _excelExporter = excelExporter;
+        _pdfExporter = pdfExporter;
+
+        Appointments = new ObservableCollection<Appointment>();
+        Invoices = new ObservableCollection<Invoice>();
+        RevenueByMethod = new ObservableCollection<PaymentMethodSummary>();
+        SupplierReports = new ObservableCollection<SupplierReportSummary>();
+        SupplierBatchDetails = new ObservableCollection<SupplierBatchDetail>();
+
+        DailyClosingCommand = new AsyncRelayCommand(async () =>
+        {
+            FromDate = DateTime.Today;
+            ToDate = DateTime.Today;
+            await LoadReportAsync();
+        });
+        WeeklyReportCommand = new AsyncRelayCommand(async () =>
+        {
+            FromDate = DateTime.Today.AddDays(-6);
+            ToDate = DateTime.Today;
+            await LoadReportAsync();
+        });
+        MonthlyReportCommand = new AsyncRelayCommand(async () =>
+        {
+            FromDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+            ToDate = DateTime.Today;
+            await LoadReportAsync();
+        });
+
+        GenerateCommand = new AsyncRelayCommand(LoadReportAsync);
+        _exportExcelCommand = new AsyncRelayCommand(ExportExcelAsync, () => _summary is not null);
+        _exportPdfCommand = new AsyncRelayCommand(ExportPdfAsync, () => _summary is not null);
+        _exportSupplierPdfCommand = new AsyncRelayCommand(ExportSupplierPdfAsync, () => SupplierReports.Count > 0 || SupplierBatchDetails.Count > 0);
+
+        _ = LoadReportAsync();
+    }
+
+    public ObservableCollection<Appointment> Appointments { get; }
+    public ObservableCollection<Invoice> Invoices { get; }
+    public ObservableCollection<PaymentMethodSummary> RevenueByMethod { get; }
+    public ObservableCollection<SupplierReportSummary> SupplierReports { get; }
+    public ObservableCollection<SupplierBatchDetail> SupplierBatchDetails { get; }
+
+    public DateTime FromDate { get => _fromDate; set => SetProperty(ref _fromDate, value); }
+    public DateTime ToDate { get => _toDate; set => SetProperty(ref _toDate, value); }
+    public string? SupplierFilter { get => _supplierFilter; set => SetProperty(ref _supplierFilter, value); }
+    public decimal TotalSupplierPurchaseCost => SupplierReports.Sum(s => s.PurchaseCost);
+    public int TotalSupplierReturnedUnits => SupplierReports.Sum(s => s.UnitsReturned);
+
+    public int TotalAppointments => _summary?.TotalAppointments ?? 0;
+    public int CompletedAppointments => _summary?.CompletedAppointments ?? 0;
+    public int NewPatients => _summary?.NewPatients ?? 0;
+    public decimal TotalBilled => _summary?.TotalBilled ?? 0m;
+    public decimal TotalCollected => _summary?.TotalCollected ?? 0m;
+
+    public string? StatusMessage
+    {
+        get => _statusMessage;
+        set => SetProperty(ref _statusMessage, value);
+    }
+
+    public ICommand DailyClosingCommand { get; }
+    public ICommand WeeklyReportCommand { get; }
+    public ICommand MonthlyReportCommand { get; }
+    public ICommand GenerateCommand { get; }
+    public ICommand ExportExcelCommand => _exportExcelCommand;
+    public ICommand ExportPdfCommand => _exportPdfCommand;
+    public ICommand ExportSupplierPdfCommand => _exportSupplierPdfCommand;
+
+    private async Task LoadReportAsync()
+    {
+        if (!await _loadLock.WaitAsync(0)) return;
+        try
+        {
+            var summary = await _reportService.GenerateSummaryAsync(FromDate, ToDate);
+            var supplierRows = await _reportService.GetSupplierReportAsync(FromDate, ToDate, SupplierFilter);
+            var detailRows = await _reportService.GetSupplierBatchDetailsAsync(FromDate, ToDate, SupplierFilter);
+
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                _summary = summary;
+
+                Appointments.Clear();
+                foreach (var a in summary.Appointments) Appointments.Add(a);
+
+                Invoices.Clear();
+                foreach (var i in summary.Invoices) Invoices.Add(i);
+
+                RevenueByMethod.Clear();
+                foreach (var m in summary.RevenueByMethod) RevenueByMethod.Add(m);
+
+                SupplierReports.Clear();
+                foreach (var s in supplierRows) SupplierReports.Add(s);
+
+                SupplierBatchDetails.Clear();
+                foreach (var d in detailRows) SupplierBatchDetails.Add(d);
+
+                OnPropertyChanged(nameof(TotalAppointments));
+                OnPropertyChanged(nameof(CompletedAppointments));
+                OnPropertyChanged(nameof(NewPatients));
+                OnPropertyChanged(nameof(TotalBilled));
+                OnPropertyChanged(nameof(TotalCollected));
+                OnPropertyChanged(nameof(TotalSupplierPurchaseCost));
+                OnPropertyChanged(nameof(TotalSupplierReturnedUnits));
+
+                _exportExcelCommand.NotifyCanExecuteChanged();
+                _exportPdfCommand.NotifyCanExecuteChanged();
+                _exportSupplierPdfCommand.NotifyCanExecuteChanged();
+
+                StatusMessage = $"Showing report for {FromDate:dd/MM/yyyy} – {ToDate:dd/MM/yyyy}.";
+            });
+        }
+        finally
+        {
+            _loadLock.Release();
+        }
+    }
+
+    private async Task ExportExcelAsync()
+    {
+        if (_summary is null) return;
+        var path = await _fileDialogService.SaveFileAsync(
+            "Export Clinic Report to Excel",
+            $"DermaCare_Report_{FromDate:yyyyMMdd}_{ToDate:yyyyMMdd}.xlsx",
+            "xlsx",
+            "Excel Workbook",
+            "xlsx");
+
+        if (string.IsNullOrWhiteSpace(path)) return;
+        _excelExporter.ExportSummary(_summary, path);
+        StatusMessage = $"Report exported to {path}";
+    }
+
+    private async Task ExportPdfAsync()
+    {
+        if (_summary is null) return;
+        var path = await _fileDialogService.SaveFileAsync(
+            "Export Clinic Report PDF",
+            $"DermaCare_Report_{FromDate:yyyyMMdd}_{ToDate:yyyyMMdd}.pdf",
+            "pdf",
+            "PDF Files",
+            "pdf");
+
+        if (string.IsNullOrWhiteSpace(path)) return;
+        var clinic = await _billingService.GetClinicProfileAsync();
+        _pdfExporter.ExportSummaryReport(_summary, FromDate, ToDate, clinic, path);
+        StatusMessage = $"PDF report exported to {path}";
+    }
+
+    private async Task ExportSupplierPdfAsync()
+    {
+        var path = await _fileDialogService.SaveFileAsync(
+            "Export Supplier Report PDF",
+            $"DermaCare_SupplierReport_{FromDate:yyyyMMdd}_{ToDate:yyyyMMdd}.pdf",
+            "pdf",
+            "PDF Files",
+            "pdf");
+
+        if (string.IsNullOrWhiteSpace(path)) return;
+        var clinic = await _billingService.GetClinicProfileAsync();
+        _pdfExporter.ExportSupplierReport(SupplierReports.ToList(), SupplierBatchDetails.ToList(), FromDate, ToDate, clinic, path);
+        StatusMessage = $"Supplier PDF exported to {path}";
+    }
+}

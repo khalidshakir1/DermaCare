@@ -1,0 +1,82 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DermaCare.Avalonia.ViewModels.Patients"
+             x:Class="DermaCare.Avalonia.Views.Patients.PatientFormView"
+             x:DataType="vm:PatientFormViewModel">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Border Margin="24"
+                Padding="24"
+                MaxWidth="680"
+                CornerRadius="8"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                BorderThickness="1">
+            <StackPanel Spacing="14">
+                <TextBlock Text="{Binding FormTitle}"
+                           FontSize="22"
+                           FontWeight="SemiBold"
+                           Margin="0,0,0,6" />
+
+                <Grid ColumnDefinitions="*,16,*">
+                    <TextBox Grid.Column="0"
+                             Text="{Binding FirstName}"
+                             PlaceholderText="First Name *" />
+                    <TextBox Grid.Column="2"
+                             Text="{Binding LastName}"
+                             PlaceholderText="Last Name *" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,16,*">
+                    <CalendarDatePicker Grid.Column="0"
+                                        SelectedDate="{Binding DateOfBirth}"
+                                        HorizontalAlignment="Stretch"
+                                        PlaceholderText="Date of Birth *" />
+                    <ComboBox Grid.Column="2"
+                              ItemsSource="{Binding Genders}"
+                              SelectedItem="{Binding Gender}"
+                              HorizontalAlignment="Stretch" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,16,*">
+                    <TextBox Grid.Column="0"
+                             Text="{Binding Phone}"
+                             PlaceholderText="Phone * (03XX-XXXXXXX)" />
+                    <TextBox Grid.Column="2"
+                             Text="{Binding Email}"
+                             PlaceholderText="Email" />
+                </Grid>
+
+                <TextBox Text="{Binding CNIC}"
+                         PlaceholderText="CNIC (XXXXX-XXXXXXX-X)" />
+
+                <ComboBox ItemsSource="{Binding SkinTypes}"
+                          SelectedItem="{Binding SkinType}"
+                          HorizontalAlignment="Stretch"
+                          PlaceholderText="Fitzpatrick Skin Type" />
+
+                <TextBox Text="{Binding Address}"
+                         PlaceholderText="Address" />
+
+                <DockPanel>
+                    <Button DockPanel.Dock="Right"
+                            Content="Browse Photo"
+                            Command="{Binding BrowsePhotoCommand}"
+                            Margin="8,0,0,0" />
+                    <TextBox Text="{Binding PhotoPath}"
+                             IsReadOnly="True"
+                             PlaceholderText="Patient Photo (optional)" />
+                </DockPanel>
+
+                <TextBlock Text="{Binding ErrorMessage}"
+                           Foreground="#D32F2F"
+                           IsVisible="{Binding HasError}"
+                           TextWrapping="Wrap" />
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                    <Button Content="Cancel" Command="{Binding CancelCommand}" />
+                    <Button Content="Save Patient" Command="{Binding SaveCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </ScrollViewer>
+</UserControl>

@@ -1,0 +1,94 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DermaCare.Avalonia.ViewModels.Doctors"
+             xmlns:models="using:DermaCare.Core.Models"
+             x:Class="DermaCare.Avalonia.Views.Doctors.DoctorFormView"
+             x:DataType="vm:DoctorFormViewModel">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Border Margin="24"
+                Padding="24"
+                MaxWidth="680"
+                CornerRadius="8"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                BorderThickness="1">
+            <StackPanel Spacing="14">
+                <TextBlock Text="{Binding FormTitle}"
+                           FontSize="22"
+                           FontWeight="SemiBold"
+                           Margin="0,0,0,6" />
+
+                <ComboBox ItemsSource="{Binding DoctorUsers}"
+                          SelectedItem="{Binding SelectedUser}"
+                          HorizontalAlignment="Stretch"
+                          PlaceholderText="Linked User Account (Doctor Role) *">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:User">
+                            <TextBlock Text="{Binding FullName}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+
+                <Grid ColumnDefinitions="*,16,*">
+                    <TextBox Grid.Column="0"
+                             Text="{Binding Specialization}"
+                             PlaceholderText="Specialization *" />
+                    <TextBox Grid.Column="2"
+                             Text="{Binding Phone}"
+                             PlaceholderText="Phone (03XX-XXXXXXX)" />
+                </Grid>
+
+                <TextBox Text="{Binding PMDCNumber}"
+                         PlaceholderText="PMDC Registration Number" />
+
+                <TextBlock Text="Weekly Availability"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           Margin="0,8,0,0" />
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ComboBox Width="150"
+                              ItemsSource="{Binding DaysOfWeek}"
+                              SelectedItem="{Binding NewDay}" />
+                    <TextBox Width="100"
+                             Text="{Binding NewStartTime}"
+                             PlaceholderText="Start (HH:mm)" />
+                    <TextBox Width="100"
+                             Text="{Binding NewEndTime}"
+                             PlaceholderText="End (HH:mm)" />
+                    <Button Content="Add Slot" Command="{Binding AddScheduleCommand}" />
+                </StackPanel>
+
+                <DataGrid ItemsSource="{Binding Schedules}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          Height="160">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Day" Binding="{Binding DayOfWeek}" Width="150" x:DataType="models:DoctorSchedule" />
+                        <DataGridTextColumn Header="Start" Binding="{Binding StartTime}" Width="120" x:DataType="models:DoctorSchedule" />
+                        <DataGridTextColumn Header="End" Binding="{Binding EndTime}" Width="120" x:DataType="models:DoctorSchedule" />
+                        <DataGridTemplateColumn Header="" Width="*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="models:DoctorSchedule">
+                                    <Button Content="Remove"
+                                            Command="{Binding $parent[UserControl].((vm:DoctorFormViewModel)DataContext).RemoveScheduleCommand}"
+                                            CommandParameter="{Binding}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <TextBlock Text="{Binding ErrorMessage}"
+                           Foreground="#D32F2F"
+                           IsVisible="{Binding HasError}"
+                           TextWrapping="Wrap" />
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                    <Button Content="Cancel" Command="{Binding CancelCommand}" />
+                    <Button Content="Save Doctor" Command="{Binding SaveCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </ScrollViewer>
+</UserControl>

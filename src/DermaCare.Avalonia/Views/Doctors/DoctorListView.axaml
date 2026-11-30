@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DermaCare.Avalonia.ViewModels.Doctors"
+             xmlns:models="using:DermaCare.Core.Models"
+             x:Class="DermaCare.Avalonia.Views.Doctors.DoctorListView"
+             x:DataType="vm:DoctorListViewModel">
+
+    <Grid Margin="20" RowDefinitions="Auto,*">
+
+        <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,0,0,16">
+            <Button Content="Refresh" Command="{Binding RefreshCommand}" />
+            <Button Content="Edit Doctor" Command="{Binding EditDoctorCommand}" />
+            <Button Classes="primary" Content="Add Doctor" Command="{Binding NewDoctorCommand}" />
+        </StackPanel>
+
+        <DataGrid Grid.Row="1"
+                  ItemsSource="{Binding Doctors}"
+                  SelectedItem="{Binding SelectedDoctor}"
+                  AutoGenerateColumns="False"
+                  IsReadOnly="True"
+                  SelectionMode="Single">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Name" Binding="{Binding User.FullName}" Width="200" x:DataType="models:Doctor" />
+                <DataGridTextColumn Header="Specialization" Binding="{Binding Specialization}" Width="180" x:DataType="models:Doctor" />
+                <DataGridTextColumn Header="Phone" Binding="{Binding Phone}" Width="150" x:DataType="models:Doctor" />
+                <DataGridTextColumn Header="Schedule Slots" Binding="{Binding Schedules.Count}" Width="130" x:DataType="models:Doctor" />
+                <DataGridCheckBoxColumn Header="Active" Binding="{Binding IsActive}" Width="*" x:DataType="models:Doctor" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>

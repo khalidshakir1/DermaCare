@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DermaCare.Avalonia.ViewModels.Appointments"
+             xmlns:models="using:DermaCare.Core.Models"
+             x:Class="DermaCare.Avalonia.Views.Appointments.AppointmentFormView"
+             x:DataType="vm:AppointmentFormViewModel">
+
+    <Border Margin="24"
+            Padding="24"
+            MaxWidth="620"
+            CornerRadius="8"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+            BorderThickness="1"
+            VerticalAlignment="Top">
+        <StackPanel Spacing="14">
+            <TextBlock Text="Book Appointment"
+                       FontSize="22"
+                       FontWeight="SemiBold"
+                       Margin="0,0,0,6" />
+
+            <TextBox Text="{Binding PatientName}"
+                     PlaceholderText="Patient Name *" />
+
+            <TextBox Text="{Binding PatientPhone}"
+                     PlaceholderText="Phone Number (03XX-XXXXXXX) *" />
+
+            <ComboBox ItemsSource="{Binding Services}"
+                      SelectedItem="{Binding SelectedService}"
+                      HorizontalAlignment="Stretch"
+                      PlaceholderText="Service / Procedure (Optional)">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="models:ServiceItem">
+                        <TextBlock Text="{Binding ServiceName}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+
+            <Grid ColumnDefinitions="*,16,*">
+                <CalendarDatePicker Grid.Column="0"
+                                    SelectedDate="{Binding AppointmentDate}"
+                                    HorizontalAlignment="Stretch"
+                                    PlaceholderText="Date *" />
+
+                <TextBox Grid.Column="2"
+                         Text="{Binding AppointmentTime}"
+                         PlaceholderText="Time (HH:mm) *" />
+            </Grid>
+
+            <ComboBox ItemsSource="{Binding AppointmentTypes}"
+                      SelectedItem="{Binding Type}"
+                      HorizontalAlignment="Stretch" />
+
+            <TextBox Text="{Binding Notes}"
+                     PlaceholderText="Notes" />
+
+            <TextBlock Text="{Binding ErrorMessage}"
+                       Foreground="#D32F2F"
+                       IsVisible="{Binding HasError}"
+                       TextWrapping="Wrap" />
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Content="Cancel" Command="{Binding CancelCommand}" />
+                <Button Content="Confirm Booking" Command="{Binding SaveCommand}" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

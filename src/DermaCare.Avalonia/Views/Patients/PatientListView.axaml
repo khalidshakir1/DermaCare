@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DermaCare.Avalonia.ViewModels.Patients"
+             xmlns:models="using:DermaCare.Core.Models"
+             x:Class="DermaCare.Avalonia.Views.Patients.PatientListView"
+             x:DataType="vm:PatientListViewModel">
+
+    <Grid Margin="20" RowDefinitions="Auto,*">
+
+        <!-- Search & Action Bar -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,16">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBox Width="280"
+                         Text="{Binding SearchQuery}"
+                         PlaceholderText="Search name, code, or phone..." />
+                <Button Content="Search" Command="{Binding SearchCommand}" />
+                <CheckBox Content="Show Inactive"
+                          IsChecked="{Binding ShowInactive}"
+                          VerticalAlignment="Center"
+                          Margin="8,0,0,0" />
+            </StackPanel>
+
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Classes="primary" Content="New Patient" Command="{Binding NewPatientCommand}" />
+                <Button Content="View Profile" Command="{Binding ViewProfileCommand}" />
+                <Button Content="Edit" Command="{Binding EditPatientCommand}" />
+                <Button Content="Deactivate" Command="{Binding DeactivateCommand}" />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Patients Grid -->
+        <DataGrid Grid.Row="1"
+                  ItemsSource="{Binding Patients}"
+                  SelectedItem="{Binding SelectedPatient}"
+                  AutoGenerateColumns="False"
+                  IsReadOnly="True"
+                  SelectionMode="Single">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Patient Code" Binding="{Binding PatientCode}" Width="140" x:DataType="models:Patient" />
+                <DataGridTextColumn Header="Full Name" Binding="{Binding FullName}" Width="180" x:DataType="models:Patient" />
+                <DataGridTextColumn Header="Gender" Binding="{Binding Gender}" Width="90" x:DataType="models:Patient" />
+                <DataGridTextColumn Header="Phone" Binding="{Binding Phone}" Width="140" x:DataType="models:Patient" />
+                <DataGridTextColumn Header="Skin Type" Binding="{Binding SkinType}" Width="100" x:DataType="models:Patient" />
+                <DataGridTextColumn Header="Email" Binding="{Binding Email}" Width="*" x:DataType="models:Patient" />
+                <DataGridCheckBoxColumn Header="Active" Binding="{Binding IsActive}" Width="80" x:DataType="models:Patient" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>

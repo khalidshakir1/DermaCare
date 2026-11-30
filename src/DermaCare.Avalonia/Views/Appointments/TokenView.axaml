@@ -1,0 +1,147 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DermaCare.Avalonia.ViewModels.Appointments"
+             xmlns:models="using:DermaCare.Core.Models"
+             x:Class="DermaCare.Avalonia.Views.Appointments.TokenView"
+             x:DataType="vm:TokenViewModel">
+
+    <TabControl Margin="16">
+        <!-- Tab 1: Issue Token & Today's Issued Tokens -->
+        <TabItem Header="Issue Token">
+            <Grid Margin="12" RowDefinitions="Auto,Auto,*,Auto">
+
+                <!-- Token Type Selection Card -->
+                <Border Grid.Row="0"
+                        Padding="18"
+                        CornerRadius="8"
+                        Margin="0,0,0,14"
+                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                        BorderThickness="1">
+                    <StackPanel Spacing="12">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right"
+                                    Content="Refresh"
+                                    Command="{Binding RefreshCommand}" />
+                            <TextBlock Text="Select Token Type"
+                                       FontSize="18"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                        </DockPanel>
+
+                        <StackPanel Orientation="Horizontal" Spacing="24">
+                            <RadioButton Content="Walk-In Patient (W-Token, Zero Info)"
+                                         IsChecked="{Binding IsWalkInMode}"
+                                         FontWeight="SemiBold" />
+                            <RadioButton Content="Booked Appointment Patient (P-Token)"
+                                         IsChecked="{Binding IsAppointmentMode}"
+                                         FontWeight="SemiBold" />
+                        </StackPanel>
+
+                        <!-- Walk-In Panel -->
+                        <StackPanel IsVisible="{Binding IsWalkInMode}" Spacing="10">
+                            <TextBlock Text="No patient details required. Click below to issue the next W-series token and view the slip."
+                                       Opacity="0.75" />
+                            <Button Content="Issue &amp; Print Walk-In Token (W)"
+                                    Command="{Binding IssueWalkInTokenCommand}"
+                                    HorizontalAlignment="Left" />
+                        </StackPanel>
+
+                        <!-- Booked Appointment Panel -->
+                        <StackPanel IsVisible="{Binding IsAppointmentMode}" Spacing="10">
+                            <TextBlock Text="Select a booked appointment from today's list to issue their arrival P-series token:"
+                                       Opacity="0.75" />
+                            <DataGrid ItemsSource="{Binding PendingAppointments}"
+                                      SelectedItem="{Binding SelectedBookedAppointment}"
+                                      AutoGenerateColumns="False"
+                                      IsReadOnly="True"
+                                      SelectionMode="Single"
+                                      MaxHeight="170">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Time" Binding="{Binding AppointmentTime, StringFormat='hh\\:mm'}" Width="75" x:DataType="models:Appointment" />
+                                    <DataGridTextColumn Header="Patient Name" Binding="{Binding DisplayPatientName}" Width="200" x:DataType="models:Appointment" />
+                                    <DataGridTextColumn Header="Phone" Binding="{Binding DisplayPatientPhone}" Width="140" x:DataType="models:Appointment" />
+                                    <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="110" x:DataType="models:Appointment" />
+                                    <DataGridTextColumn Header="Notes / Service" Binding="{Binding Notes}" Width="*" x:DataType="models:Appointment" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <Button Content="Issue &amp; Print Appointment Token (P)"
+                                    Command="{Binding IssueAppointmentTokenCommand}"
+                                    HorizontalAlignment="Left" />
+                        </StackPanel>
+
+                        <TextBlock Text="{Binding StatusMessage}"
+                                   FontWeight="SemiBold"
+                                   Foreground="#00796B" />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Grid.Row="1"
+                           Text="Today's Issued Tokens"
+                           FontSize="18"
+                           FontWeight="SemiBold"
+                           Margin="0,0,0,8" />
+
+                <DataGrid Grid.Row="2"
+                          ItemsSource="{Binding TodaysTokens}"
+                          SelectedItem="{Binding SelectedIssuedToken}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          SelectionMode="Single">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Token #" Binding="{Binding TokenNumber}" Width="90" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Time" Binding="{Binding AppointmentTime, StringFormat='hh\\:mm'}" Width="80" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Patient" Binding="{Binding DisplayPatientName}" Width="210" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Phone" Binding="{Binding DisplayPatientPhone}" Width="140" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="110" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="*" x:DataType="models:Appointment" />
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,12,0,0">
+                    <Button Content="Reprint Selected Token (80mm)"
+                            Command="{Binding ReprintTokenCommand}" />
+                </StackPanel>
+            </Grid>
+        </TabItem>
+
+        <!-- Tab 2: Token History -->
+        <TabItem Header="Token History">
+            <Grid Margin="12" RowDefinitions="Auto,Auto,*">
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+                    <CalendarDatePicker Width="145" SelectedDate="{Binding HistoryFromDate}" PlaceholderText="From" />
+                    <CalendarDatePicker Width="145" SelectedDate="{Binding HistoryToDate}" PlaceholderText="To" />
+                    <Button Content="Load History" Command="{Binding FilterTokenHistoryCommand}" />
+                </StackPanel>
+
+                <WrapPanel Grid.Row="1" Margin="0,0,0,12">
+                    <Border Padding="14" Width="200" Margin="0,0,12,0" CornerRadius="8"
+                            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="Total Tokens Issued" Opacity="0.7" />
+                            <TextBlock Text="{Binding TotalTokensIssued}" FontSize="22" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Border>
+                    <Border Padding="14" Width="220" CornerRadius="8"
+                            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="Patients Facilitated" Opacity="0.7" />
+                            <TextBlock Text="{Binding CompletedTokensCount}" Foreground="#00796B" FontSize="22" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Border>
+                </WrapPanel>
+
+                <DataGrid Grid.Row="2" ItemsSource="{Binding TokenHistory}" AutoGenerateColumns="False" IsReadOnly="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Date" Binding="{Binding AppointmentDate, StringFormat='dd/MM/yyyy'}" Width="105" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Token #" Binding="{Binding TokenNumber}" Width="85" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Time" Binding="{Binding AppointmentTime, StringFormat='hh\\:mm'}" Width="80" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Patient" Binding="{Binding DisplayPatientName}" Width="210" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Phone" Binding="{Binding DisplayPatientPhone}" Width="140" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="110" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="*" x:DataType="models:Appointment" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </TabItem>
+    </TabControl>
+</UserControl>

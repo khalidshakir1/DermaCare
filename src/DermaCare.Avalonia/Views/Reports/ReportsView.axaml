@@ -1,0 +1,132 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DermaCare.Avalonia.ViewModels.Reports"
+             xmlns:interfaces="using:DermaCare.Core.Interfaces"
+             xmlns:models="using:DermaCare.Core.Models"
+             x:Class="DermaCare.Avalonia.Views.Reports.ReportsView"
+             x:DataType="vm:ReportsViewModel">
+
+    <Grid Margin="20" RowDefinitions="Auto,Auto,Auto,*">
+
+        <WrapPanel Grid.Row="0" Margin="0,0,0,12">
+            <Button Content="Today (Daily Closing)" Command="{Binding DailyClosingCommand}" Margin="0,0,8,6" />
+            <Button Content="Weekly (Last 7 Days)" Command="{Binding WeeklyReportCommand}" Margin="0,0,8,6" />
+            <Button Content="Monthly (This Month)" Command="{Binding MonthlyReportCommand}" Margin="0,0,16,6" />
+            <CalendarDatePicker Width="140" SelectedDate="{Binding FromDate}" PlaceholderText="From" Margin="0,0,8,6" />
+            <CalendarDatePicker Width="140" SelectedDate="{Binding ToDate}" PlaceholderText="To" Margin="0,0,10,6" />
+            <Button Content="Generate" Command="{Binding GenerateCommand}" Margin="0,0,8,6" />
+            <Button Content="Export PDF" Command="{Binding ExportPdfCommand}" Margin="0,0,8,6" />
+            <Button Content="Export Excel" Command="{Binding ExportExcelCommand}" Margin="0,0,8,6" />
+        </WrapPanel>
+
+        <TextBlock Grid.Row="1" Text="{Binding StatusMessage}" FontWeight="SemiBold" Foreground="#00796B" Margin="0,0,0,10" />
+
+        <WrapPanel Grid.Row="2" Margin="0,0,0,16">
+            <Border Padding="16" Width="170" Margin="0,0,12,8" CornerRadius="8"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="Appointments" Opacity="0.7" />
+                    <TextBlock Text="{Binding TotalAppointments}" FontSize="22" FontWeight="SemiBold" />
+                </StackPanel>
+            </Border>
+            <Border Padding="16" Width="170" Margin="0,0,12,8" CornerRadius="8"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="Completed" Opacity="0.7" />
+                    <TextBlock Text="{Binding CompletedAppointments}" FontSize="22" FontWeight="SemiBold" />
+                </StackPanel>
+            </Border>
+            <Border Padding="16" Width="170" Margin="0,0,12,8" CornerRadius="8"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="New Patients" Opacity="0.7" />
+                    <TextBlock Text="{Binding NewPatients}" FontSize="22" FontWeight="SemiBold" />
+                </StackPanel>
+            </Border>
+            <Border Padding="16" Width="190" Margin="0,0,12,8" CornerRadius="8"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="Total Billed" Opacity="0.7" />
+                    <TextBlock Text="{Binding TotalBilled, StringFormat='Rs. {0:N0}'}" FontSize="22" FontWeight="SemiBold" />
+                </StackPanel>
+            </Border>
+            <Border Padding="16" Width="190" Margin="0,0,12,8" CornerRadius="8"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="Collected" Opacity="0.7" />
+                    <TextBlock Text="{Binding TotalCollected, StringFormat='Rs. {0:N0}'}" Foreground="#00796B" FontSize="22" FontWeight="SemiBold" />
+                </StackPanel>
+            </Border>
+        </WrapPanel>
+
+        <TabControl Grid.Row="3">
+            <TabItem Header="Collection by Payment Method">
+                <DataGrid ItemsSource="{Binding RevenueByMethod}" AutoGenerateColumns="False" IsReadOnly="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Payment Method" Binding="{Binding Method}" Width="220" x:DataType="interfaces:PaymentMethodSummary" />
+                        <DataGridTextColumn Header="Transactions" Binding="{Binding Count}" Width="140" x:DataType="interfaces:PaymentMethodSummary" />
+                        <DataGridTextColumn Header="Amount Collected" Binding="{Binding Amount, StringFormat='Rs. {0:N2}'}" Width="*" x:DataType="interfaces:PaymentMethodSummary" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem Header="Supplier Reports">
+                <Grid Margin="0,8,0,0" RowDefinitions="Auto,*,Auto,*">
+                    <WrapPanel Grid.Row="0" Margin="0,0,0,10">
+                        <TextBox Width="240" Text="{Binding SupplierFilter}" PlaceholderText="Filter Supplier / Medicine..." Margin="0,0,8,0" />
+                        <Button Content="Filter" Command="{Binding GenerateCommand}" Margin="0,0,8,0" />
+                        <Button Content="Export Supplier PDF" Command="{Binding ExportSupplierPdfCommand}" Margin="0,0,16,0" />
+                        <TextBlock Text="{Binding TotalSupplierPurchaseCost, StringFormat='Total Purchased: Rs. {0:N0}'}"
+                                   FontWeight="Bold" Foreground="#1565C0" VerticalAlignment="Center" Margin="0,0,16,0" />
+                        <TextBlock Text="{Binding TotalSupplierReturnedUnits, StringFormat='Total Returned: {0} units'}"
+                                   FontWeight="Bold" Foreground="#EF6C00" VerticalAlignment="Center" />
+                    </WrapPanel>
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding SupplierReports}" AutoGenerateColumns="False" IsReadOnly="True" Margin="0,0,0,10">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Supplier / Brand" Binding="{Binding SupplierName}" MinWidth="180" Width="*" x:DataType="interfaces:SupplierReportSummary" />
+                            <DataGridTextColumn Header="Month" Binding="{Binding MonthLabel}" MinWidth="105" Width="Auto" x:DataType="interfaces:SupplierReportSummary" />
+                            <DataGridTextColumn Header="Batches" Binding="{Binding BatchCount}" MinWidth="80" Width="Auto" x:DataType="interfaces:SupplierReportSummary" />
+                            <DataGridTextColumn Header="Units Purchased" Binding="{Binding UnitsPurchased}" MinWidth="125" Width="Auto" x:DataType="interfaces:SupplierReportSummary" />
+                            <DataGridTextColumn Header="Purchase Cost" Binding="{Binding PurchaseCost, StringFormat='Rs. {0:N0}'}" MinWidth="130" Width="Auto" x:DataType="interfaces:SupplierReportSummary" />
+                            <DataGridTextColumn Header="Units Returned" Binding="{Binding UnitsReturned}" MinWidth="115" Width="Auto" x:DataType="interfaces:SupplierReportSummary" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Grid.Row="2" Text="Supplier Buying &amp; Return Details" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <DataGrid Grid.Row="3" ItemsSource="{Binding SupplierBatchDetails}" AutoGenerateColumns="False" IsReadOnly="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Purchase Date" Binding="{Binding PurchaseDate, StringFormat='dd/MM/yyyy'}" MinWidth="115" Width="Auto" x:DataType="interfaces:SupplierBatchDetail" />
+                            <DataGridTextColumn Header="Supplier / Brand" Binding="{Binding SupplierName}" MinWidth="150" Width="Auto" x:DataType="interfaces:SupplierBatchDetail" />
+                            <DataGridTextColumn Header="Medicine" Binding="{Binding MedicineName}" MinWidth="170" Width="*" x:DataType="interfaces:SupplierBatchDetail" />
+                            <DataGridTextColumn Header="Batch #" Binding="{Binding BatchNumber}" MinWidth="100" Width="Auto" x:DataType="interfaces:SupplierBatchDetail" />
+                            <DataGridTextColumn Header="Units Purchased" Binding="{Binding UnitsPurchased}" MinWidth="120" Width="Auto" x:DataType="interfaces:SupplierBatchDetail" />
+                            <DataGridTextColumn Header="Units Returned" Binding="{Binding UnitsReturned}" MinWidth="115" Width="Auto" x:DataType="interfaces:SupplierBatchDetail" />
+                            <DataGridTextColumn Header="Purchase Cost" Binding="{Binding TotalCost, StringFormat='Rs. {0:N0}'}" MinWidth="120" Width="Auto" x:DataType="interfaces:SupplierBatchDetail" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Bills">
+                <DataGrid ItemsSource="{Binding Invoices}" AutoGenerateColumns="False" IsReadOnly="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Bill #" Binding="{Binding BillNumber}" Width="110" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Patient" Binding="{Binding DisplayCustomerName}" Width="200" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Date" Binding="{Binding IssuedAt, StringFormat='dd/MM/yyyy'}" Width="100" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Total" Binding="{Binding TotalAmount, StringFormat='Rs. {0:N0}'}" Width="110" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Paid" Binding="{Binding PaidAmount, StringFormat='Rs. {0:N0}'}" Width="110" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="*" x:DataType="models:Invoice" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem Header="Appointments">
+                <DataGrid ItemsSource="{Binding Appointments}" AutoGenerateColumns="False" IsReadOnly="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Date" Binding="{Binding AppointmentDate, StringFormat='dd/MM/yyyy'}" Width="110" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Time" Binding="{Binding AppointmentTime}" Width="90" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Patient" Binding="{Binding DisplayPatientName}" Width="200" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Doctor" Binding="{Binding Doctor.User.FullName}" Width="200" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="*" x:DataType="models:Appointment" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

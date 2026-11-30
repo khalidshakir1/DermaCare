@@ -1,0 +1,211 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DermaCare.Avalonia.ViewModels"
+             xmlns:models="using:DermaCare.Core.Models"
+             xmlns:interfaces="using:DermaCare.Core.Interfaces"
+             x:Class="DermaCare.Avalonia.Views.DashboardView"
+             x:DataType="vm:DashboardViewModel">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24" Spacing="16">
+
+            <!-- Header Banner -->
+            <Border Classes="card" Padding="20">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button Classes="primary"
+                                Content="Sale Summary"
+                                Command="{Binding OpenSaleSummaryCommand}"
+                                IsVisible="{Binding IsAdmin}" />
+                        <Button Content="Refresh"
+                                Command="{Binding RefreshCommand}" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="{Binding WelcomeTitle}"
+                                   FontSize="22"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,4" />
+                        <TextBlock Text="{Binding Subtitle}"
+                                   FontSize="13"
+                                   Opacity="0.75" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- NOW SERVING / TOKEN TURN BANNER -->
+            <Border Padding="18"
+                    CornerRadius="10"
+                    Background="#E3F2FD">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <Button Content="Walk-In Token (1-Click)"
+                                Command="{Binding IssueWalkInTokenCommand}" />
+                        <Button Classes="primary"
+                                Content="Call Next Token"
+                                Command="{Binding CallNextTokenCommand}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="16">
+                        <Border Background="#1565C0" CornerRadius="8" Padding="16,8">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="NOW SERVING" Foreground="#BBDEFB" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding CurrentTokenNumber}" Foreground="White" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding CurrentTokenPatient}" Foreground="#0D47A1" FontSize="18" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding NextWaitingText}" Foreground="#1565C0" FontSize="13" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- ADMIN / DOCTOR KPI CARDS -->
+            <WrapPanel IsVisible="{Binding IsAdmin}">
+                <Border Padding="18" Width="210" CornerRadius="10" Margin="0,0,14,14"
+                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock Text="Today's Revenue" FontSize="13" Opacity="0.7" />
+                        <TextBlock Text="{Binding TodaysRevenue, StringFormat='Rs. {0:N0}'}" Foreground="#00796B" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <Border Padding="18" Width="210" CornerRadius="10" Margin="0,0,14,14"
+                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock Text="Discounts Given Today" FontSize="13" Opacity="0.7" />
+                        <TextBlock Text="{Binding TodaysDiscounts, StringFormat='Rs. {0:N0}'}" Foreground="#EF6C00" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <Border Padding="18" Width="190" CornerRadius="10" Margin="0,0,14,14"
+                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock Text="Today's Tokens" FontSize="13" Opacity="0.7" />
+                        <TextBlock Text="{Binding TodaysAppointmentCount}" Foreground="#1565C0" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <Border Padding="18" Width="180" CornerRadius="10" Margin="0,0,14,14"
+                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock Text="Low Stock" FontSize="13" Opacity="0.7" />
+                        <TextBlock Text="{Binding LowStockCount}" Foreground="#D32F2F" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <Border Padding="18" Width="190" CornerRadius="10" Margin="0,0,14,14"
+                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock Text="Expiring (60d)" FontSize="13" Opacity="0.7" />
+                        <TextBlock Text="{Binding ExpiringSoonCount}" Foreground="#F57C00" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+            </WrapPanel>
+
+            <!-- RECEPTIONIST KPI CARDS & QUICK ACTIONS -->
+            <StackPanel IsVisible="{Binding IsReceptionist}" Spacing="12">
+                <WrapPanel>
+                    <Border Padding="20" Width="250" CornerRadius="10" Margin="0,0,14,14"
+                            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="My Revenue Today (POS + Fees)" FontSize="13" Opacity="0.7" />
+                            <TextBlock Text="{Binding MyTodaysRevenue, StringFormat='Rs. {0:N0}'}" Foreground="#00796B" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Padding="20" Width="200" CornerRadius="10" Margin="0,0,14,14"
+                            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="My Bills Today" FontSize="13" Opacity="0.7" />
+                            <TextBlock Text="{Binding MyTodaysBillCount}" Foreground="#1565C0" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Padding="20" Width="210" CornerRadius="10" Margin="0,0,14,14"
+                            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="Pending Token Queue" FontSize="13" Opacity="0.7" />
+                            <TextBlock Text="{Binding PendingQueueCount}" Foreground="#EF6C00" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,0" />
+                        </StackPanel>
+                    </Border>
+                </WrapPanel>
+
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button Content="Walk-In Token (1-Click)" Command="{Binding IssueWalkInTokenCommand}" />
+                    <Button Content="Book Appointment (P-Token)" Command="{Binding OpenBookTokenCommand}" />
+                    <Button Content="Open POS / Billing" Command="{Binding OpenPosCommand}" />
+                    <Button Content="View Inventory (Read-Only)" Command="{Binding OpenInventoryCommand}" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- LOWER SECTION: LIVE TOKEN QUEUE + PER-RECEPTIONIST COLLECTION -->
+            <Grid ColumnDefinitions="1.4*,16,*">
+
+                <!-- Live Token Queue -->
+                <Border Grid.Column="0"
+                        Padding="16"
+                        CornerRadius="10"
+                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                        BorderThickness="1">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Today's Live Token Queue" FontSize="18" FontWeight="SemiBold" />
+                        <DataGrid ItemsSource="{Binding TodaysQueue}"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
+                                  MaxHeight="300">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Token" Binding="{Binding TokenNumber}" Width="75" x:DataType="models:Appointment" />
+                                <DataGridTextColumn Header="Time" Binding="{Binding AppointmentTime, StringFormat='hh\\:mm'}" Width="65" x:DataType="models:Appointment" />
+                                <DataGridTextColumn Header="Patient" Binding="{Binding DisplayPatientName}" Width="*" x:DataType="models:Appointment" />
+                                <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="90" x:DataType="models:Appointment" />
+                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="95" x:DataType="models:Appointment" />
+                                <DataGridTemplateColumn Header="Actions" Width="195">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="models:Appointment">
+                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                <Button Content="Call"
+                                                        Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).CallTokenCommand}"
+                                                        CommandParameter="{Binding}"
+                                                        Padding="6,2" />
+                                                <Button Content="Done"
+                                                        Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).CompleteTokenCommand}"
+                                                        CommandParameter="{Binding}"
+                                                        Padding="6,2" />
+                                                <Button Content="Print"
+                                                        Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).PrintTokenCommand}"
+                                                        CommandParameter="{Binding}"
+                                                        Padding="6,2" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Per-Receptionist Collection (Admin Only) -->
+                <Border Grid.Column="2"
+                        Padding="16"
+                        CornerRadius="10"
+                        IsVisible="{Binding IsAdmin}"
+                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                        BorderThickness="1">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Staff Collection Today" FontSize="18" FontWeight="SemiBold" />
+                        <DataGrid ItemsSource="{Binding ReceptionistSummaries}"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
+                                  MaxHeight="300">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Staff" Binding="{Binding ReceptionistName}" Width="*" x:DataType="interfaces:ReceptionistRevenueSummary" />
+                                <DataGridTextColumn Header="Bills" Binding="{Binding BillCount}" Width="55" x:DataType="interfaces:ReceptionistRevenueSummary" />
+                                <DataGridTextColumn Header="Collected" Binding="{Binding TotalCollected, StringFormat='Rs. {0:N0}'}" Width="105" x:DataType="interfaces:ReceptionistRevenueSummary" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

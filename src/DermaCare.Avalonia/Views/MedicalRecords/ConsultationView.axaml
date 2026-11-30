@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DermaCare.Avalonia.ViewModels.MedicalRecords"
+             xmlns:models="using:DermaCare.Core.Models"
+             x:Class="DermaCare.Avalonia.Views.MedicalRecords.ConsultationView"
+             x:DataType="vm:ConsultationViewModel">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="20" MaxWidth="920" Spacing="16">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Print Prescription" Command="{Binding PrintPrescriptionCommand}" />
+                    <Button Content="Export Prescription PDF" Command="{Binding ExportPdfCommand}" />
+                    <Button Content="Save Consultation" Command="{Binding SaveCommand}" />
+                    <Button Content="Back" Command="{Binding BackCommand}" />
+                </StackPanel>
+                <TextBlock Text="{Binding HeaderTitle}" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </DockPanel>
+
+            <Border Padding="20" CornerRadius="8"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                <StackPanel Spacing="12">
+                    <TextBox Text="{Binding ChiefComplaint}" PlaceholderText="Chief Complaint *" />
+                    <Grid ColumnDefinitions="2*,16,*">
+                        <TextBox Grid.Column="0" Text="{Binding Diagnosis}" PlaceholderText="Diagnosis *" />
+                        <ComboBox Grid.Column="2"
+                                  ItemsSource="{Binding CommonIcd10Codes}"
+                                  SelectedItem="{Binding Icd10Code}"
+                                  HorizontalAlignment="Stretch"
+                                  PlaceholderText="ICD-10 Code" />
+                    </Grid>
+                    <TextBox Text="{Binding TreatmentPlan}"
+                             PlaceholderText="Treatment Plan"
+                             AcceptsReturn="True"
+                             Height="72" />
+                    <TextBox Text="{Binding ProcedureNotes}"
+                             PlaceholderText="Procedure Notes (Peel / Laser / Biopsy)" />
+                </StackPanel>
+            </Border>
+
+            <Border Padding="20" CornerRadius="8"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                <StackPanel Spacing="10">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Attach Photo" Command="{Binding AttachPhotoCommand}" />
+                        <TextBlock Text="Prescriptions" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <WrapPanel>
+                        <TextBox Width="170" Text="{Binding DrugName}" PlaceholderText="Drug Name" Margin="0,0,8,4" />
+                        <TextBox Width="100" Text="{Binding Dose}" PlaceholderText="Dose" Margin="0,0,8,4" />
+                        <TextBox Width="120" Text="{Binding Frequency}" PlaceholderText="Frequency" Margin="0,0,8,4" />
+                        <TextBox Width="100" Text="{Binding Duration}" PlaceholderText="Duration" Margin="0,0,8,4" />
+                        <TextBox Width="180" Text="{Binding Instructions}" PlaceholderText="Instructions" Margin="0,0,8,4" />
+                        <Button Content="Add Rx" Command="{Binding AddPrescriptionCommand}" />
+                    </WrapPanel>
+                    <DataGrid ItemsSource="{Binding Prescriptions}" AutoGenerateColumns="False" IsReadOnly="True" Height="150">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Drug" Binding="{Binding DrugName}" Width="180" x:DataType="models:Prescription" />
+                            <DataGridTextColumn Header="Dose" Binding="{Binding Dose}" Width="100" x:DataType="models:Prescription" />
+                            <DataGridTextColumn Header="Frequency" Binding="{Binding Frequency}" Width="130" x:DataType="models:Prescription" />
+                            <DataGridTextColumn Header="Duration" Binding="{Binding Duration}" Width="100" x:DataType="models:Prescription" />
+                            <DataGridTextColumn Header="Instructions" Binding="{Binding Instructions}" Width="*" x:DataType="models:Prescription" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="{Binding StatusMessage}" FontWeight="SemiBold" Margin="4,0" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

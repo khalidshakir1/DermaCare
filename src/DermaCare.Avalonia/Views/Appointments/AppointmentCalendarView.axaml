@@ -1,0 +1,56 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DermaCare.Avalonia.ViewModels.Appointments"
+             xmlns:models="using:DermaCare.Core.Models"
+             x:Class="DermaCare.Avalonia.Views.Appointments.AppointmentCalendarView"
+             x:DataType="vm:AppointmentCalendarViewModel">
+
+    <Grid Margin="16" RowDefinitions="Auto,*,Auto">
+
+        <DockPanel Grid.Row="0" Margin="0,0,0,14">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <CalendarDatePicker Width="160"
+                                    SelectedDate="{Binding SelectedDate}"
+                                    PlaceholderText="Date" />
+                <Button Content="Refresh" Command="{Binding RefreshCommand}" />
+            </StackPanel>
+
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Content="Walk-In Token" Command="{Binding WalkInCommand}" />
+                <Button Classes="primary" Content="Book Appointment" Command="{Binding NewAppointmentCommand}" />
+            </StackPanel>
+        </DockPanel>
+
+        <DataGrid Grid.Row="1"
+                  ItemsSource="{Binding Appointments}"
+                  SelectedItem="{Binding SelectedAppointment}"
+                  AutoGenerateColumns="False"
+                  IsReadOnly="True"
+                  SelectionMode="Single">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Token #" Binding="{Binding TokenNumber}" Width="85" x:DataType="models:Appointment" />
+                <DataGridTextColumn Header="Time" Binding="{Binding AppointmentTime, StringFormat='hh\\:mm'}" Width="80" x:DataType="models:Appointment" />
+                <DataGridTextColumn Header="Patient" Binding="{Binding DisplayPatientName}" Width="190" x:DataType="models:Appointment" />
+                <DataGridTextColumn Header="Phone" Binding="{Binding DisplayPatientPhone}" Width="130" x:DataType="models:Appointment" />
+                <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="110" x:DataType="models:Appointment" />
+                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="110" x:DataType="models:Appointment" />
+                <DataGridTextColumn Header="Notes" Binding="{Binding Notes}" Width="*" x:DataType="models:Appointment" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- Workflow Action Bar -->
+        <WrapPanel Grid.Row="2" Margin="0,12,0,0">
+            <Button Content="Confirm" Command="{Binding ConfirmCommand}" Margin="0,0,8,6" />
+            <Button Content="Start Visit" Command="{Binding StartVisitCommand}" Margin="0,0,8,6" />
+            <Button Content="Complete" Command="{Binding CompleteCommand}" Margin="0,0,8,6" />
+            <Button Content="Open Consultation" Command="{Binding OpenConsultationCommand}" Margin="0,0,8,6" />
+            <Button Content="Generate Bill" Command="{Binding GenerateBillCommand}" Margin="0,0,8,6" />
+            <Button Content="Print Token" Command="{Binding PrintTokenCommand}" Margin="0,0,14,6" />
+            <TextBox Width="190"
+                     Text="{Binding CancellationReason}"
+                     PlaceholderText="Cancellation reason"
+                     Margin="0,0,8,6" />
+            <Button Content="Cancel" Command="{Binding CancelAppointmentCommand}" Margin="0,0,0,6" />
+        </WrapPanel>
+    </Grid>
+</UserControl>
