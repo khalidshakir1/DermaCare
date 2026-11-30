@@ -154,29 +154,43 @@ public class SaleSummaryViewModel : ViewModelBase
     private async Task ExportPdfAsync()
     {
         if (_summary is null) return;
-        var path = await _fileDialogService.SaveFileAsync(
-            "Export Sale Summary PDF",
-            $"DermaCare_SaleSummary_{FromDate:yyyyMMdd}_{ToDate:yyyyMMdd}.pdf",
-            "pdf",
-            "PDF Files",
-            "pdf");
-        if (string.IsNullOrWhiteSpace(path)) return;
-        var clinic = await _billingService.GetClinicProfileAsync();
-        _pdfExporter.ExportSummaryReport(_summary, FromDate, ToDate, clinic, path);
-        StatusMessage = $"PDF exported to {path}";
+        try
+        {
+            var path = await _fileDialogService.SaveFileAsync(
+                "Export Sale Summary PDF",
+                $"DermaCare_SaleSummary_{FromDate:yyyyMMdd}_{ToDate:yyyyMMdd}.pdf",
+                "pdf",
+                "PDF Files",
+                "pdf");
+            if (string.IsNullOrWhiteSpace(path)) return;
+            var clinic = await _billingService.GetClinicProfileAsync();
+            _pdfExporter.ExportSummaryReport(_summary, FromDate, ToDate, clinic, path);
+            StatusMessage = $"PDF exported to {path}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not export PDF: {ex.Message}";
+        }
     }
 
     private async Task ExportExcelAsync()
     {
         if (_summary is null) return;
-        var path = await _fileDialogService.SaveFileAsync(
-            "Export Sale Summary Excel",
-            $"DermaCare_SaleSummary_{FromDate:yyyyMMdd}_{ToDate:yyyyMMdd}.xlsx",
-            "xlsx",
-            "Excel Workbook",
-            "xlsx");
-        if (string.IsNullOrWhiteSpace(path)) return;
-        _excelExporter.ExportSummary(_summary, path);
-        StatusMessage = $"Excel exported to {path}";
+        try
+        {
+            var path = await _fileDialogService.SaveFileAsync(
+                "Export Sale Summary Excel",
+                $"DermaCare_SaleSummary_{FromDate:yyyyMMdd}_{ToDate:yyyyMMdd}.xlsx",
+                "xlsx",
+                "Excel Workbook",
+                "xlsx");
+            if (string.IsNullOrWhiteSpace(path)) return;
+            _excelExporter.ExportSummary(_summary, path);
+            StatusMessage = $"Excel exported to {path}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not export Excel: {ex.Message}";
+        }
     }
 }

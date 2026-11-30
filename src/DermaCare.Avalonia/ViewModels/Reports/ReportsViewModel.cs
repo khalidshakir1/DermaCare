@@ -162,46 +162,67 @@ public class ReportsViewModel : ViewModelBase
     private async Task ExportExcelAsync()
     {
         if (_summary is null) return;
-        var path = await _fileDialogService.SaveFileAsync(
-            "Export Clinic Report to Excel",
-            $"DermaCare_Report_{FromDate:yyyyMMdd}_{ToDate:yyyyMMdd}.xlsx",
-            "xlsx",
-            "Excel Workbook",
-            "xlsx");
+        try
+        {
+            var path = await _fileDialogService.SaveFileAsync(
+                "Export Clinic Report to Excel",
+                $"DermaCare_Report_{FromDate:yyyyMMdd}_{ToDate:yyyyMMdd}.xlsx",
+                "xlsx",
+                "Excel Workbook",
+                "xlsx");
 
-        if (string.IsNullOrWhiteSpace(path)) return;
-        _excelExporter.ExportSummary(_summary, path);
-        StatusMessage = $"Report exported to {path}";
+            if (string.IsNullOrWhiteSpace(path)) return;
+            _excelExporter.ExportSummary(_summary, path);
+            StatusMessage = $"Report exported to {path}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not export Excel: {ex.Message}";
+        }
     }
 
     private async Task ExportPdfAsync()
     {
         if (_summary is null) return;
-        var path = await _fileDialogService.SaveFileAsync(
-            "Export Clinic Report PDF",
-            $"DermaCare_Report_{FromDate:yyyyMMdd}_{ToDate:yyyyMMdd}.pdf",
-            "pdf",
-            "PDF Files",
-            "pdf");
+        try
+        {
+            var path = await _fileDialogService.SaveFileAsync(
+                "Export Clinic Report PDF",
+                $"DermaCare_Report_{FromDate:yyyyMMdd}_{ToDate:yyyyMMdd}.pdf",
+                "pdf",
+                "PDF Files",
+                "pdf");
 
-        if (string.IsNullOrWhiteSpace(path)) return;
-        var clinic = await _billingService.GetClinicProfileAsync();
-        _pdfExporter.ExportSummaryReport(_summary, FromDate, ToDate, clinic, path);
-        StatusMessage = $"PDF report exported to {path}";
+            if (string.IsNullOrWhiteSpace(path)) return;
+            var clinic = await _billingService.GetClinicProfileAsync();
+            _pdfExporter.ExportSummaryReport(_summary, FromDate, ToDate, clinic, path);
+            StatusMessage = $"PDF report exported to {path}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not export PDF: {ex.Message}";
+        }
     }
 
     private async Task ExportSupplierPdfAsync()
     {
-        var path = await _fileDialogService.SaveFileAsync(
-            "Export Supplier Report PDF",
-            $"DermaCare_SupplierReport_{FromDate:yyyyMMdd}_{ToDate:yyyyMMdd}.pdf",
-            "pdf",
-            "PDF Files",
-            "pdf");
+        try
+        {
+            var path = await _fileDialogService.SaveFileAsync(
+                "Export Supplier Report PDF",
+                $"DermaCare_SupplierReport_{FromDate:yyyyMMdd}_{ToDate:yyyyMMdd}.pdf",
+                "pdf",
+                "PDF Files",
+                "pdf");
 
-        if (string.IsNullOrWhiteSpace(path)) return;
-        var clinic = await _billingService.GetClinicProfileAsync();
-        _pdfExporter.ExportSupplierReport(SupplierReports.ToList(), SupplierBatchDetails.ToList(), FromDate, ToDate, clinic, path);
-        StatusMessage = $"Supplier PDF exported to {path}";
+            if (string.IsNullOrWhiteSpace(path)) return;
+            var clinic = await _billingService.GetClinicProfileAsync();
+            _pdfExporter.ExportSupplierReport(SupplierReports.ToList(), SupplierBatchDetails.ToList(), FromDate, ToDate, clinic, path);
+            StatusMessage = $"Supplier PDF exported to {path}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not export Supplier PDF: {ex.Message}";
+        }
     }
 }

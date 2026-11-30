@@ -553,21 +553,28 @@ public class InvoiceViewModel : ViewModelBase
     private async Task ExportInvoicePdfAsync()
     {
         if (SelectedInvoice is null) return;
-        var billLabel = string.IsNullOrWhiteSpace(SelectedInvoice.BillNumber)
-            ? $"Invoice_{SelectedInvoice.InvoiceId}"
-            : SelectedInvoice.BillNumber;
+        try
+        {
+            var billLabel = string.IsNullOrWhiteSpace(SelectedInvoice.BillNumber)
+                ? $"Invoice_{SelectedInvoice.InvoiceId}"
+                : SelectedInvoice.BillNumber;
 
-        var path = await _fileDialogService.SaveFileAsync(
-            "Save Bill Receipt PDF",
-            $"{billLabel}.pdf",
-            "pdf",
-            "PDF Files",
-            "pdf");
+            var path = await _fileDialogService.SaveFileAsync(
+                "Save Bill Receipt PDF",
+                $"{billLabel}.pdf",
+                "pdf",
+                "PDF Files",
+                "pdf");
 
-        if (string.IsNullOrWhiteSpace(path)) return;
+            if (string.IsNullOrWhiteSpace(path)) return;
 
-        var clinic = await _billingService.GetClinicProfileAsync();
-        _pdfExporter.ExportInvoice(SelectedInvoice, clinic, path);
-        StatusMessage = $"Receipt exported to {path}";
+            var clinic = await _billingService.GetClinicProfileAsync();
+            _pdfExporter.ExportInvoice(SelectedInvoice, clinic, path);
+            StatusMessage = $"Receipt exported to {path}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not export PDF: {ex.Message}";
+        }
     }
 }

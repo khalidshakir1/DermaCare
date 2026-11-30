@@ -188,28 +188,34 @@ public class ConsultationViewModel : ViewModelBase
     private async Task ExportPrescriptionPdfAsync()
     {
         if (_appointment?.Patient is null) return;
-
-        var path = await _fileDialogService.SaveFileAsync(
-            "Save Prescription PDF",
-            $"Prescription_{_appointment.Patient.PatientCode}_{DateTime.Today:yyyyMMdd}.pdf",
-            "pdf",
-            "PDF Files",
-            "pdf");
-
-        if (string.IsNullOrWhiteSpace(path)) return;
-
-        var clinic = await _billingService.GetClinicProfileAsync();
-        var record = new MedicalRecord
+        try
         {
-            Diagnosis = Diagnosis,
-            ICD10Code = Icd10Code?.Split(' ')[0],
-            Doctor = _appointment.Doctor,
-            Prescriptions = Prescriptions.ToList(),
-            CreatedAt = DateTime.Now
-        };
+            var path = await _fileDialogService.SaveFileAsync(
+                "Save Prescription PDF",
+                $"Prescription_{_appointment.Patient.PatientCode}_{DateTime.Today:yyyyMMdd}.pdf",
+                "pdf",
+                "PDF Files",
+                "pdf");
 
-        _pdfExporter.ExportPrescription(record, _appointment.Patient, clinic ?? new ClinicProfile(), path);
-        await Dispatcher.UIThread.InvokeAsync(() => StatusMessage = $"Prescription exported to {path}");
+            if (string.IsNullOrWhiteSpace(path)) return;
+
+            var clinic = await _billingService.GetClinicProfileAsync();
+            var record = new MedicalRecord
+            {
+                Diagnosis = Diagnosis,
+                ICD10Code = Icd10Code?.Split(' ')[0],
+                Doctor = _appointment.Doctor,
+                Prescriptions = Prescriptions.ToList(),
+                CreatedAt = DateTime.Now
+            };
+
+            _pdfExporter.ExportPrescription(record, _appointment.Patient, clinic ?? new ClinicProfile(), path);
+            await Dispatcher.UIThread.InvokeAsync(() => StatusMessage = $"Prescription exported to {path}");
+        }
+        catch (Exception ex)
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => StatusMessage = $"Could not export PDF: {ex.Message}");
+        }
     }
 
     private async Task PrintPrescriptionAsync()

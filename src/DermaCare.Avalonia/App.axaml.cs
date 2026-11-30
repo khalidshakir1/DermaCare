@@ -25,6 +25,7 @@ using DermaCare.Reports;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using PdfSharp.Fonts;
 using Serilog;
 
 namespace DermaCare.Avalonia;
@@ -40,6 +41,7 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        GlobalFontSettings.FontResolver ??= new CrossPlatformFontResolver();
         ConfigureCulture();
         ConfigureLogging();
 
