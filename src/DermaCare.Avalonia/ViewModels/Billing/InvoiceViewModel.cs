@@ -124,6 +124,15 @@ public class InvoiceViewModel : ViewModelBase
         AddServiceCommand = new RelayCommand(AddService);
         AddMedicineCommand = new RelayCommand(AddMedicine);
         ScanOrSearchMedicineCommand = new RelayCommand(ScanOrSearchMedicine);
+        SelectSearchMedicineCommand = new RelayCommand<Medicine?>(med =>
+        {
+            if (med is not null)
+            {
+                AddOrIncrementMedicine(med, 1);
+                PosScanText = string.Empty;
+            }
+        });
+        DismissSearchDropdownCommand = new RelayCommand(() => PosScanText = string.Empty);
         SelectNextSearchResultCommand = new RelayCommand(() => MoveSearchSelection(1));
         SelectPrevSearchResultCommand = new RelayCommand(() => MoveSearchSelection(-1));
         AddCustomItemCommand = new RelayCommand(AddCustomItem);
@@ -216,9 +225,14 @@ public class InvoiceViewModel : ViewModelBase
         set
         {
             if (SetProperty(ref _posScanText, value))
+            {
                 FilterMedicines();
+                OnPropertyChanged(nameof(ShowSearchDropdown));
+            }
         }
     }
+
+    public bool ShowSearchDropdown => !string.IsNullOrWhiteSpace(PosScanText) && Medicines.Count > 0;
 
     public bool UsePrefixSearch
     {
@@ -394,6 +408,8 @@ public class InvoiceViewModel : ViewModelBase
     public ICommand AddServiceCommand { get; }
     public ICommand AddMedicineCommand { get; }
     public ICommand ScanOrSearchMedicineCommand { get; }
+    public ICommand SelectSearchMedicineCommand { get; }
+    public ICommand DismissSearchDropdownCommand { get; }
     public ICommand SelectNextSearchResultCommand { get; }
     public ICommand SelectPrevSearchResultCommand { get; }
     public ICommand AddCustomItemCommand { get; }
@@ -510,6 +526,7 @@ public class InvoiceViewModel : ViewModelBase
             Medicines.Add(m);
 
         SelectedMedicine = Medicines.FirstOrDefault(m => m.MedicineId == prevId) ?? Medicines.FirstOrDefault();
+        OnPropertyChanged(nameof(ShowSearchDropdown));
     }
 
     private void ScanOrSearchMedicine()

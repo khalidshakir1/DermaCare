@@ -10,6 +10,15 @@
 
     <Window.KeyBindings>
         <KeyBinding Gesture="F3" Command="{Binding QuickBookAppointmentCommand}" />
+        <KeyBinding Gesture="F5" Command="{Binding NavigateBillingCommand}" />
+        <KeyBinding Gesture="Ctrl+D1" Command="{Binding NavigateDashboardCommand}" />
+        <KeyBinding Gesture="Ctrl+D2" Command="{Binding NavigateAppointmentsCommand}" />
+        <KeyBinding Gesture="Ctrl+D3" Command="{Binding NavigateTokensCommand}" />
+        <KeyBinding Gesture="Ctrl+D4" Command="{Binding NavigateBillingCommand}" />
+        <KeyBinding Gesture="Ctrl+D5" Command="{Binding NavigateInventoryCommand}" />
+        <KeyBinding Gesture="Ctrl+D6" Command="{Binding NavigateSaleSummaryCommand}" />
+        <KeyBinding Gesture="Ctrl+D7" Command="{Binding NavigateReportsCommand}" />
+        <KeyBinding Gesture="Ctrl+D8" Command="{Binding NavigateSettingsCommand}" />
     </Window.KeyBindings>
 
     <Grid ColumnDefinitions="Auto,*">

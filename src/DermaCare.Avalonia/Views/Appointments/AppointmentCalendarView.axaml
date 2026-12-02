@@ -26,15 +26,17 @@
                   SelectedItem="{Binding SelectedAppointment}"
                   AutoGenerateColumns="False"
                   IsReadOnly="True"
+                  CanUserResizeColumns="True"
+                  HorizontalScrollBarVisibility="Auto"
                   SelectionMode="Single">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="Token #" Binding="{Binding TokenNumber}" Width="85" x:DataType="models:Appointment" />
-                <DataGridTextColumn Header="Time" Binding="{Binding AppointmentTime, StringFormat='hh\\:mm'}" Width="80" x:DataType="models:Appointment" />
-                <DataGridTextColumn Header="Patient" Binding="{Binding DisplayPatientName}" Width="190" x:DataType="models:Appointment" />
-                <DataGridTextColumn Header="Phone" Binding="{Binding DisplayPatientPhone}" Width="130" x:DataType="models:Appointment" />
-                <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="110" x:DataType="models:Appointment" />
-                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="110" x:DataType="models:Appointment" />
-                <DataGridTextColumn Header="Notes" Binding="{Binding Notes}" Width="*" x:DataType="models:Appointment" />
+                <DataGridTextColumn Header="Token #" Binding="{Binding TokenNumber}" MinWidth="85" Width="Auto" x:DataType="models:Appointment" />
+                <DataGridTextColumn Header="Time" Binding="{Binding AppointmentTime, StringFormat='hh\\:mm'}" MinWidth="80" Width="Auto" x:DataType="models:Appointment" />
+                <DataGridTextColumn Header="Patient" Binding="{Binding DisplayPatientName}" MinWidth="160" Width="Auto" x:DataType="models:Appointment" />
+                <DataGridTextColumn Header="Phone" Binding="{Binding DisplayPatientPhone}" MinWidth="130" Width="Auto" x:DataType="models:Appointment" />
+                <DataGridTextColumn Header="Type" Binding="{Binding Type}" MinWidth="110" Width="Auto" x:DataType="models:Appointment" />
+                <DataGridTextColumn Header="Status" Binding="{Binding Status}" MinWidth="110" Width="Auto" x:DataType="models:Appointment" />
+                <DataGridTextColumn Header="Notes" Binding="{Binding Notes}" MinWidth="150" Width="*" x:DataType="models:Appointment" />
             </DataGrid.Columns>
         </DataGrid>
 

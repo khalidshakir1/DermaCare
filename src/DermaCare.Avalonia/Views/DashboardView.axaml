@@ -37,9 +37,11 @@
                     CornerRadius="10"
                     Background="#E3F2FD">
                 <DockPanel>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <Button Content="Walk-In Token (1-Click)"
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button Content="Walk-In Token (Print)"
                                 Command="{Binding IssueWalkInTokenCommand}" />
+                        <Button Content="Appointment Token (P)"
+                                Command="{Binding OpenTokensCommand}" />
                         <Button Classes="primary"
                                 Content="Call Next Token"
                                 Command="{Binding CallNextTokenCommand}" />
@@ -52,8 +54,8 @@
                             </StackPanel>
                         </Border>
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{Binding CurrentTokenPatient}" Foreground="#0D47A1" FontSize="18" FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding NextWaitingText}" Foreground="#1565C0" FontSize="13" Margin="0,2,0,0" />
+                            <TextBlock Text="{Binding CurrentTokenPatient}" Foreground="#0D47A1" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding NextWaitingText}" Foreground="#1565C0" FontSize="13" Margin="0,2,0,0" TextWrapping="Wrap" />
                         </StackPanel>
                     </StackPanel>
                 </DockPanel>
@@ -61,7 +63,7 @@
 
             <!-- ADMIN / DOCTOR KPI CARDS -->
             <WrapPanel IsVisible="{Binding IsAdmin}">
-                <Border Padding="18" Width="210" CornerRadius="10" Margin="0,0,14,14"
+                <Border Padding="18" MinWidth="210" CornerRadius="10" Margin="0,0,14,14"
                         BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
                     <StackPanel>
                         <TextBlock Text="Today's Revenue" FontSize="13" Opacity="0.7" />
@@ -69,7 +71,7 @@
                     </StackPanel>
                 </Border>
 
-                <Border Padding="18" Width="210" CornerRadius="10" Margin="0,0,14,14"
+                <Border Padding="18" MinWidth="210" CornerRadius="10" Margin="0,0,14,14"
                         BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
                     <StackPanel>
                         <TextBlock Text="Discounts Given Today" FontSize="13" Opacity="0.7" />
@@ -77,7 +79,7 @@
                     </StackPanel>
                 </Border>
 
-                <Border Padding="18" Width="190" CornerRadius="10" Margin="0,0,14,14"
+                <Border Padding="18" MinWidth="190" CornerRadius="10" Margin="0,0,14,14"
                         BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
                     <StackPanel>
                         <TextBlock Text="Today's Tokens" FontSize="13" Opacity="0.7" />
@@ -85,7 +87,7 @@
                     </StackPanel>
                 </Border>
 
-                <Border Padding="18" Width="180" CornerRadius="10" Margin="0,0,14,14"
+                <Border Padding="18" MinWidth="180" CornerRadius="10" Margin="0,0,14,14"
                         BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
                     <StackPanel>
                         <TextBlock Text="Low Stock" FontSize="13" Opacity="0.7" />
@@ -93,10 +95,10 @@
                     </StackPanel>
                 </Border>
 
-                <Border Padding="18" Width="190" CornerRadius="10" Margin="0,0,14,14"
+                <Border Padding="18" MinWidth="190" CornerRadius="10" Margin="0,0,14,14"
                         BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
                     <StackPanel>
-                        <TextBlock Text="Expiring (60d)" FontSize="13" Opacity="0.7" />
+                        <TextBlock Text="{Binding ExpiryAlertDays, StringFormat='Expiring ({0}d)'}" FontSize="13" Opacity="0.7" />
                         <TextBlock Text="{Binding ExpiringSoonCount}" Foreground="#F57C00" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,0" />
                     </StackPanel>
                 </Border>
@@ -105,7 +107,7 @@
             <!-- RECEPTIONIST KPI CARDS & QUICK ACTIONS -->
             <StackPanel IsVisible="{Binding IsReceptionist}" Spacing="12">
                 <WrapPanel>
-                    <Border Padding="20" Width="250" CornerRadius="10" Margin="0,0,14,14"
+                    <Border Padding="20" MinWidth="250" CornerRadius="10" Margin="0,0,14,14"
                             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
                         <StackPanel>
                             <TextBlock Text="My Revenue Today (POS + Fees)" FontSize="13" Opacity="0.7" />
@@ -113,7 +115,7 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Padding="20" Width="200" CornerRadius="10" Margin="0,0,14,14"
+                    <Border Padding="20" MinWidth="200" CornerRadius="10" Margin="0,0,14,14"
                             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
                         <StackPanel>
                             <TextBlock Text="My Bills Today" FontSize="13" Opacity="0.7" />
@@ -121,7 +123,7 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Padding="20" Width="210" CornerRadius="10" Margin="0,0,14,14"
+                    <Border Padding="20" MinWidth="210" CornerRadius="10" Margin="0,0,14,14"
                             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
                         <StackPanel>
                             <TextBlock Text="Pending Token Queue" FontSize="13" Opacity="0.7" />
@@ -134,12 +136,11 @@
                     <Button Content="Walk-In Token (1-Click)" Command="{Binding IssueWalkInTokenCommand}" />
                     <Button Content="Book Appointment (P-Token)" Command="{Binding OpenBookTokenCommand}" />
                     <Button Content="Open POS / Billing" Command="{Binding OpenPosCommand}" />
-                    <Button Content="View Inventory (Read-Only)" Command="{Binding OpenInventoryCommand}" />
                 </StackPanel>
             </StackPanel>
 
             <!-- LOWER SECTION: LIVE TOKEN QUEUE + PER-RECEPTIONIST COLLECTION -->
-            <Grid ColumnDefinitions="1.4*,16,*">
+            <Grid ColumnDefinitions="*,Auto">
 
                 <!-- Live Token Queue -->
                 <Border Grid.Column="0"
@@ -152,14 +153,16 @@
                         <DataGrid ItemsSource="{Binding TodaysQueue}"
                                   AutoGenerateColumns="False"
                                   IsReadOnly="True"
+                                  CanUserResizeColumns="True"
+                                  HorizontalScrollBarVisibility="Auto"
                                   MaxHeight="300">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Token" Binding="{Binding TokenNumber}" Width="75" x:DataType="models:Appointment" />
-                                <DataGridTextColumn Header="Time" Binding="{Binding AppointmentTime, StringFormat='hh\\:mm'}" Width="65" x:DataType="models:Appointment" />
-                                <DataGridTextColumn Header="Patient" Binding="{Binding DisplayPatientName}" Width="*" x:DataType="models:Appointment" />
-                                <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="90" x:DataType="models:Appointment" />
-                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="95" x:DataType="models:Appointment" />
-                                <DataGridTemplateColumn Header="Actions" Width="195">
+                                <DataGridTextColumn Header="Token" Binding="{Binding TokenNumber}" MinWidth="75" Width="Auto" x:DataType="models:Appointment" />
+                                <DataGridTextColumn Header="Time" Binding="{Binding AppointmentTime, StringFormat='hh\\:mm'}" MinWidth="70" Width="Auto" x:DataType="models:Appointment" />
+                                <DataGridTextColumn Header="Patient" Binding="{Binding DisplayPatientName}" MinWidth="130" Width="*" x:DataType="models:Appointment" />
+                                <DataGridTextColumn Header="Type" Binding="{Binding Type}" MinWidth="90" Width="Auto" x:DataType="models:Appointment" />
+                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" MinWidth="95" Width="Auto" x:DataType="models:Appointment" />
+                                <DataGridTemplateColumn Header="Actions" MinWidth="225" Width="Auto">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate x:DataType="models:Appointment">
                                             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -185,7 +188,9 @@
                 </Border>
 
                 <!-- Per-Receptionist Collection (Admin Only) -->
-                <Border Grid.Column="2"
+                <Border Grid.Column="1"
+                        Margin="16,0,0,0"
+                        MinWidth="340"
                         Padding="16"
                         CornerRadius="10"
                         IsVisible="{Binding IsAdmin}"
@@ -196,11 +201,13 @@
                         <DataGrid ItemsSource="{Binding ReceptionistSummaries}"
                                   AutoGenerateColumns="False"
                                   IsReadOnly="True"
+                                  CanUserResizeColumns="True"
+                                  HorizontalScrollBarVisibility="Auto"
                                   MaxHeight="300">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Staff" Binding="{Binding ReceptionistName}" Width="*" x:DataType="interfaces:ReceptionistRevenueSummary" />
-                                <DataGridTextColumn Header="Bills" Binding="{Binding BillCount}" Width="55" x:DataType="interfaces:ReceptionistRevenueSummary" />
-                                <DataGridTextColumn Header="Collected" Binding="{Binding TotalCollected, StringFormat='Rs. {0:N0}'}" Width="105" x:DataType="interfaces:ReceptionistRevenueSummary" />
+                                <DataGridTextColumn Header="Staff" Binding="{Binding ReceptionistName}" MinWidth="110" Width="*" x:DataType="interfaces:ReceptionistRevenueSummary" />
+                                <DataGridTextColumn Header="Bills" Binding="{Binding BillCount}" MinWidth="65" Width="Auto" x:DataType="interfaces:ReceptionistRevenueSummary" />
+                                <DataGridTextColumn Header="Collected" Binding="{Binding TotalCollected, StringFormat='Rs. {0:N0}'}" MinWidth="110" Width="Auto" x:DataType="interfaces:ReceptionistRevenueSummary" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </StackPanel>

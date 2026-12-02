@@ -9,12 +9,27 @@
 
         <TabControl Grid.Row="0">
             <TabItem Header="Clinic Profile">
-                <StackPanel Margin="16" MaxWidth="520" Spacing="12">
-                    <TextBox Text="{Binding ClinicProfile.ClinicName}" PlaceholderText="Clinic Name" />
-                    <TextBox Text="{Binding ClinicProfile.DoctorName}" PlaceholderText="Clinic Doctor Name" />
-                    <TextBox Text="{Binding ClinicProfile.Address}" PlaceholderText="Address" />
-                    <TextBox Text="{Binding ClinicProfile.Phone}" PlaceholderText="Phone" />
-                    <TextBox Text="{Binding ClinicProfile.Email}" PlaceholderText="Email" />
+                <StackPanel Margin="16" MaxWidth="520" Spacing="10">
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="Clinic Name" FontSize="11" Opacity="0.7" />
+                        <TextBox Text="{Binding ClinicProfile.ClinicName}" PlaceholderText="Clinic Name" />
+                    </StackPanel>
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="Clinic Doctor Name" FontSize="11" Opacity="0.7" />
+                        <TextBox Text="{Binding ClinicProfile.DoctorName}" PlaceholderText="Clinic Doctor Name" />
+                    </StackPanel>
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="Address" FontSize="11" Opacity="0.7" />
+                        <TextBox Text="{Binding ClinicProfile.Address}" PlaceholderText="Address" />
+                    </StackPanel>
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="Phone" FontSize="11" Opacity="0.7" />
+                        <TextBox Text="{Binding ClinicProfile.Phone}" PlaceholderText="Phone" />
+                    </StackPanel>
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="Email" FontSize="11" Opacity="0.7" />
+                        <TextBox Text="{Binding ClinicProfile.Email}" PlaceholderText="Email" />
+                    </StackPanel>
                     <Button Content="Save Clinic Profile" Command="{Binding SaveProfileCommand}" HorizontalAlignment="Left" />
                 </StackPanel>
             </TabItem>
@@ -35,12 +50,12 @@
                         <Button Content="Add User" Command="{Binding CreateUserCommand}" Margin="0,0,8,4" />
                         <Button Content="Toggle Active" Command="{Binding ToggleUserActiveCommand}" Margin="0,0,0,4" />
                     </WrapPanel>
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" AutoGenerateColumns="False" IsReadOnly="True">
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Username" Binding="{Binding Username}" Width="140" x:DataType="models:User" />
-                            <DataGridTextColumn Header="Full Name" Binding="{Binding FullName}" Width="200" x:DataType="models:User" />
-                            <DataGridTextColumn Header="Role" Binding="{Binding Role.RoleName}" Width="130" x:DataType="models:User" />
-                            <DataGridCheckBoxColumn Header="Active" Binding="{Binding IsActive}" Width="*" x:DataType="models:User" />
+                            <DataGridTextColumn Header="Username" Binding="{Binding Username}" MinWidth="130" Width="Auto" x:DataType="models:User" />
+                            <DataGridTextColumn Header="Full Name" Binding="{Binding FullName}" MinWidth="180" Width="Auto" x:DataType="models:User" />
+                            <DataGridTextColumn Header="Role" Binding="{Binding Role.RoleName}" MinWidth="120" Width="Auto" x:DataType="models:User" />
+                            <DataGridCheckBoxColumn Header="Active" Binding="{Binding IsActive}" MinWidth="80" Width="*" x:DataType="models:User" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>
@@ -52,13 +67,13 @@
                         <Button Classes="primary" Content="Approve Selected Doctor" Command="{Binding ApproveDoctorCommand}" />
                         <Button Content="Reject Selected" Command="{Binding RejectDoctorCommand}" />
                     </StackPanel>
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding PendingDoctors}" SelectedItem="{Binding SelectedPendingDoctor}" AutoGenerateColumns="False" IsReadOnly="True">
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding PendingDoctors}" SelectedItem="{Binding SelectedPendingDoctor}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Full Name" Binding="{Binding FullName}" Width="200" x:DataType="models:User" />
-                            <DataGridTextColumn Header="Username" Binding="{Binding Username}" Width="150" x:DataType="models:User" />
-                            <DataGridTextColumn Header="PMDC #" Binding="{Binding DoctorProfile.PMDCNumber}" Width="140" x:DataType="models:User" />
-                            <DataGridTextColumn Header="Specialization" Binding="{Binding DoctorProfile.Specialization}" Width="160" x:DataType="models:User" />
-                            <DataGridTextColumn Header="Phone" Binding="{Binding DoctorProfile.Phone}" Width="*" x:DataType="models:User" />
+                            <DataGridTextColumn Header="Full Name" Binding="{Binding FullName}" MinWidth="180" Width="Auto" x:DataType="models:User" />
+                            <DataGridTextColumn Header="Username" Binding="{Binding Username}" MinWidth="135" Width="Auto" x:DataType="models:User" />
+                            <DataGridTextColumn Header="PMDC #" Binding="{Binding DoctorProfile.PMDCNumber}" MinWidth="125" Width="Auto" x:DataType="models:User" />
+                            <DataGridTextColumn Header="Specialization" Binding="{Binding DoctorProfile.Specialization}" MinWidth="150" Width="Auto" x:DataType="models:User" />
+                            <DataGridTextColumn Header="Phone" Binding="{Binding DoctorProfile.Phone}" MinWidth="130" Width="*" x:DataType="models:User" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>
@@ -75,25 +90,25 @@
                         <Button Content="Toggle Active" Command="{Binding ToggleServiceActiveCommand}" Margin="0,0,6,6" />
                         <Button Content="Delete" Command="{Binding DeleteServiceCommand}" Margin="0,0,0,6" />
                     </WrapPanel>
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding Services}" SelectedItem="{Binding SelectedService}" AutoGenerateColumns="False" IsReadOnly="True">
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding Services}" SelectedItem="{Binding SelectedService}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Service / Consultation" Binding="{Binding ServiceName}" Width="240" x:DataType="models:ServiceItem" />
-                            <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="150" x:DataType="models:ServiceItem" />
-                            <DataGridTextColumn Header="Fee (PKR)" Binding="{Binding DefaultPrice, StringFormat='Rs. {0:N0}'}" Width="120" x:DataType="models:ServiceItem" />
-                            <DataGridCheckBoxColumn Header="Active" Binding="{Binding IsActive}" Width="*" x:DataType="models:ServiceItem" />
+                            <DataGridTextColumn Header="Service / Consultation" Binding="{Binding ServiceName}" MinWidth="210" Width="Auto" x:DataType="models:ServiceItem" />
+                            <DataGridTextColumn Header="Category" Binding="{Binding Category}" MinWidth="135" Width="Auto" x:DataType="models:ServiceItem" />
+                            <DataGridTextColumn Header="Fee (PKR)" Binding="{Binding DefaultPrice, StringFormat='Rs. {0:N0}'}" MinWidth="115" Width="Auto" x:DataType="models:ServiceItem" />
+                            <DataGridCheckBoxColumn Header="Active" Binding="{Binding IsActive}" MinWidth="80" Width="*" x:DataType="models:ServiceItem" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>
             </TabItem>
 
             <TabItem Header="Audit Logs">
-                <DataGrid Margin="16" ItemsSource="{Binding AuditLogs}" AutoGenerateColumns="False" IsReadOnly="True">
+                <DataGrid Margin="16" ItemsSource="{Binding AuditLogs}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Timestamp" Binding="{Binding Timestamp}" Width="170" x:DataType="models:AuditLog" />
-                        <DataGridTextColumn Header="User ID" Binding="{Binding UserId}" Width="90" x:DataType="models:AuditLog" />
-                        <DataGridTextColumn Header="Action" Binding="{Binding Action}" Width="120" x:DataType="models:AuditLog" />
-                        <DataGridTextColumn Header="Table" Binding="{Binding TableName}" Width="140" x:DataType="models:AuditLog" />
-                        <DataGridTextColumn Header="Record ID" Binding="{Binding RecordId}" Width="*" x:DataType="models:AuditLog" />
+                        <DataGridTextColumn Header="Timestamp" Binding="{Binding Timestamp}" MinWidth="165" Width="Auto" x:DataType="models:AuditLog" />
+                        <DataGridTextColumn Header="User ID" Binding="{Binding UserId}" MinWidth="90" Width="Auto" x:DataType="models:AuditLog" />
+                        <DataGridTextColumn Header="Action" Binding="{Binding Action}" MinWidth="115" Width="Auto" x:DataType="models:AuditLog" />
+                        <DataGridTextColumn Header="Table" Binding="{Binding TableName}" MinWidth="135" Width="Auto" x:DataType="models:AuditLog" />
+                        <DataGridTextColumn Header="Record ID" Binding="{Binding RecordId}" MinWidth="110" Width="*" x:DataType="models:AuditLog" />
                     </DataGrid.Columns>
                 </DataGrid>
             </TabItem>

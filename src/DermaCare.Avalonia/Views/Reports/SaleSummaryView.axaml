@@ -65,35 +65,35 @@
 
         <TabControl Grid.Row="3">
             <TabItem Header="By Receptionist / Staff">
-                <DataGrid ItemsSource="{Binding RevenueByReceptionist}" AutoGenerateColumns="False" IsReadOnly="True" Margin="0,8,0,0">
+                <DataGrid ItemsSource="{Binding RevenueByReceptionist}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto" Margin="0,8,0,0">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Staff Name" Binding="{Binding ReceptionistName}" Width="220" x:DataType="interfaces:ReceptionistRevenueSummary" />
-                        <DataGridTextColumn Header="Bills" Binding="{Binding BillCount}" Width="100" x:DataType="interfaces:ReceptionistRevenueSummary" />
-                        <DataGridTextColumn Header="Discounts Given" Binding="{Binding TotalDiscount, StringFormat='Rs. {0:N0}'}" Width="150" x:DataType="interfaces:ReceptionistRevenueSummary" />
-                        <DataGridTextColumn Header="Cash / Payments Collected" Binding="{Binding TotalCollected, StringFormat='Rs. {0:N2}'}" Width="*" x:DataType="interfaces:ReceptionistRevenueSummary" />
+                        <DataGridTextColumn Header="Staff Name" Binding="{Binding ReceptionistName}" MinWidth="180" Width="Auto" x:DataType="interfaces:ReceptionistRevenueSummary" />
+                        <DataGridTextColumn Header="Bills" Binding="{Binding BillCount}" MinWidth="85" Width="Auto" x:DataType="interfaces:ReceptionistRevenueSummary" />
+                        <DataGridTextColumn Header="Discounts Given" Binding="{Binding TotalDiscount, StringFormat='Rs. {0:N0}'}" MinWidth="140" Width="Auto" x:DataType="interfaces:ReceptionistRevenueSummary" />
+                        <DataGridTextColumn Header="Cash / Payments Collected" Binding="{Binding TotalCollected, StringFormat='Rs. {0:N2}'}" MinWidth="190" Width="*" x:DataType="interfaces:ReceptionistRevenueSummary" />
                     </DataGrid.Columns>
                 </DataGrid>
             </TabItem>
             <TabItem Header="By Payment Method">
-                <DataGrid ItemsSource="{Binding RevenueByMethod}" AutoGenerateColumns="False" IsReadOnly="True" Margin="0,8,0,0">
+                <DataGrid ItemsSource="{Binding RevenueByMethod}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto" Margin="0,8,0,0">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Payment Method" Binding="{Binding Method}" Width="220" x:DataType="interfaces:PaymentMethodSummary" />
-                        <DataGridTextColumn Header="Transactions" Binding="{Binding Count}" Width="140" x:DataType="interfaces:PaymentMethodSummary" />
-                        <DataGridTextColumn Header="Collected" Binding="{Binding Amount, StringFormat='Rs. {0:N2}'}" Width="*" x:DataType="interfaces:PaymentMethodSummary" />
+                        <DataGridTextColumn Header="Payment Method" Binding="{Binding Method}" MinWidth="180" Width="Auto" x:DataType="interfaces:PaymentMethodSummary" />
+                        <DataGridTextColumn Header="Transactions" Binding="{Binding Count}" MinWidth="125" Width="Auto" x:DataType="interfaces:PaymentMethodSummary" />
+                        <DataGridTextColumn Header="Collected" Binding="{Binding Amount, StringFormat='Rs. {0:N2}'}" MinWidth="140" Width="*" x:DataType="interfaces:PaymentMethodSummary" />
                     </DataGrid.Columns>
                 </DataGrid>
             </TabItem>
             <TabItem Header="Bills Detail">
-                <DataGrid ItemsSource="{Binding Invoices}" AutoGenerateColumns="False" IsReadOnly="True" Margin="0,8,0,0">
+                <DataGrid ItemsSource="{Binding Invoices}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto" Margin="0,8,0,0">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Bill #" Binding="{Binding BillNumber}" Width="100" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Customer" Binding="{Binding DisplayCustomerName}" Width="180" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Subtotal" Binding="{Binding Subtotal, StringFormat='Rs. {0:N0}'}" Width="100" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Discount" Binding="{Binding DiscountAmount, StringFormat='Rs. {0:N0}'}" Width="100" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Discount Note" Binding="{Binding DiscountReason}" Width="140" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Net Total" Binding="{Binding TotalAmount, StringFormat='Rs. {0:N0}'}" Width="100" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Paid" Binding="{Binding PaidAmount, StringFormat='Rs. {0:N0}'}" Width="100" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="*" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Bill #" Binding="{Binding BillNumber}" MinWidth="105" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Customer" Binding="{Binding DisplayCustomerName}" MinWidth="160" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Subtotal" Binding="{Binding Subtotal, StringFormat='Rs. {0:N0}'}" MinWidth="100" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Discount" Binding="{Binding DiscountAmount, StringFormat='Rs. {0:N0}'}" MinWidth="100" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Discount Note" Binding="{Binding DiscountReason}" MinWidth="135" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Net Total" Binding="{Binding TotalAmount, StringFormat='Rs. {0:N0}'}" MinWidth="105" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Paid" Binding="{Binding PaidAmount, StringFormat='Rs. {0:N0}'}" MinWidth="100" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" MinWidth="95" Width="*" x:DataType="models:Invoice" />
                     </DataGrid.Columns>
                 </DataGrid>
             </TabItem>

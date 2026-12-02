@@ -62,11 +62,11 @@
 
         <TabControl Grid.Row="3">
             <TabItem Header="Collection by Payment Method">
-                <DataGrid ItemsSource="{Binding RevenueByMethod}" AutoGenerateColumns="False" IsReadOnly="True">
+                <DataGrid ItemsSource="{Binding RevenueByMethod}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Payment Method" Binding="{Binding Method}" Width="220" x:DataType="interfaces:PaymentMethodSummary" />
-                        <DataGridTextColumn Header="Transactions" Binding="{Binding Count}" Width="140" x:DataType="interfaces:PaymentMethodSummary" />
-                        <DataGridTextColumn Header="Amount Collected" Binding="{Binding Amount, StringFormat='Rs. {0:N2}'}" Width="*" x:DataType="interfaces:PaymentMethodSummary" />
+                        <DataGridTextColumn Header="Payment Method" Binding="{Binding Method}" MinWidth="180" Width="Auto" x:DataType="interfaces:PaymentMethodSummary" />
+                        <DataGridTextColumn Header="Transactions" Binding="{Binding Count}" MinWidth="125" Width="Auto" x:DataType="interfaces:PaymentMethodSummary" />
+                        <DataGridTextColumn Header="Amount Collected" Binding="{Binding Amount, StringFormat='Rs. {0:N2}'}" MinWidth="160" Width="*" x:DataType="interfaces:PaymentMethodSummary" />
                     </DataGrid.Columns>
                 </DataGrid>
             </TabItem>
@@ -83,7 +83,7 @@
                         <TextBlock Text="{Binding TotalSupplierDispensedUnits, StringFormat='Total Dispensed: {0} units'}"
                                    FontWeight="Bold" Foreground="#00796B" VerticalAlignment="Center" />
                     </WrapPanel>
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding SupplierReports}" AutoGenerateColumns="False" IsReadOnly="True" Margin="0,0,0,10">
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding SupplierReports}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto" Margin="0,0,0,10">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Supplier / Brand" Binding="{Binding SupplierName}" MinWidth="180" Width="*" x:DataType="interfaces:SupplierReportSummary" />
                             <DataGridTextColumn Header="Month" Binding="{Binding MonthLabel}" MinWidth="105" Width="Auto" x:DataType="interfaces:SupplierReportSummary" />
@@ -94,7 +94,7 @@
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock Grid.Row="2" Text="Stock Movements (Purchases, Returns &amp; Dispenses)" FontWeight="SemiBold" Margin="0,0,0,6" />
-                    <DataGrid Grid.Row="3" ItemsSource="{Binding SupplierMovements}" AutoGenerateColumns="False" IsReadOnly="True">
+                    <DataGrid Grid.Row="3" ItemsSource="{Binding SupplierMovements}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Date &amp; Time" Binding="{Binding Date, StringFormat='dd/MM/yyyy HH:mm'}" MinWidth="135" Width="Auto" x:DataType="helpers:SupplierMovementItem" />
                             <DataGridTextColumn Header="Type" Binding="{Binding MovementType}" MinWidth="95" Width="Auto" x:DataType="helpers:SupplierMovementItem" />
@@ -108,25 +108,25 @@
                 </Grid>
             </TabItem>
             <TabItem Header="Bills">
-                <DataGrid ItemsSource="{Binding Invoices}" AutoGenerateColumns="False" IsReadOnly="True">
+                <DataGrid ItemsSource="{Binding Invoices}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Bill #" Binding="{Binding BillNumber}" Width="110" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Patient" Binding="{Binding DisplayCustomerName}" Width="200" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Date" Binding="{Binding IssuedAt, StringFormat='dd/MM/yyyy'}" Width="100" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Total" Binding="{Binding TotalAmount, StringFormat='Rs. {0:N0}'}" Width="110" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Paid" Binding="{Binding PaidAmount, StringFormat='Rs. {0:N0}'}" Width="110" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="*" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Bill #" Binding="{Binding BillNumber}" MinWidth="110" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Patient" Binding="{Binding DisplayCustomerName}" MinWidth="170" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Date" Binding="{Binding IssuedAt, StringFormat='dd/MM/yyyy'}" MinWidth="105" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Total" Binding="{Binding TotalAmount, StringFormat='Rs. {0:N0}'}" MinWidth="110" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Paid" Binding="{Binding PaidAmount, StringFormat='Rs. {0:N0}'}" MinWidth="110" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" MinWidth="100" Width="*" x:DataType="models:Invoice" />
                     </DataGrid.Columns>
                 </DataGrid>
             </TabItem>
             <TabItem Header="Appointments">
-                <DataGrid ItemsSource="{Binding Appointments}" AutoGenerateColumns="False" IsReadOnly="True">
+                <DataGrid ItemsSource="{Binding Appointments}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Date" Binding="{Binding AppointmentDate, StringFormat='dd/MM/yyyy'}" Width="110" x:DataType="models:Appointment" />
-                        <DataGridTextColumn Header="Time" Binding="{Binding AppointmentTime}" Width="90" x:DataType="models:Appointment" />
-                        <DataGridTextColumn Header="Patient" Binding="{Binding DisplayPatientName}" Width="200" x:DataType="models:Appointment" />
-                        <DataGridTextColumn Header="Doctor" Binding="{Binding Doctor.User.FullName}" Width="200" x:DataType="models:Appointment" />
-                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="*" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Date" Binding="{Binding AppointmentDate, StringFormat='dd/MM/yyyy'}" MinWidth="110" Width="Auto" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Time" Binding="{Binding AppointmentTime}" MinWidth="90" Width="Auto" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Patient" Binding="{Binding DisplayPatientName}" MinWidth="170" Width="Auto" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Doctor" Binding="{Binding Doctor.User.FullName}" MinWidth="170" Width="Auto" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" MinWidth="100" Width="*" x:DataType="models:Appointment" />
                     </DataGrid.Columns>
                 </DataGrid>
             </TabItem>

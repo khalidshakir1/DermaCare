@@ -18,20 +18,57 @@ public static class ReceiptPrintHelper
 {
     public static Task ShowTokenSlipAsync(Appointment appointment, ClinicProfile? clinic)
     {
-        var clinicName = clinic?.ClinicName ?? "DermaCare Clinic";
-        var doctorName = appointment.Doctor?.User?.FullName ?? "Attending Doctor";
-        var patientName = string.IsNullOrWhiteSpace(appointment.DisplayPatientName)
-            ? "Walk-In Patient"
-            : appointment.DisplayPatientName;
+        try
+        {
+            var tempPath = Path.Combine(
+                Path.GetTempPath(),
+                $"DermaCare_Token_{appointment.TokenNumber}_{DateTime.Now:HHmmss}.pdf");
+            SalesSlipPdfExporter.ExportTokenSlip(appointment, clinic, tempPath);
 
-        var message =
-            $"{clinicName}\n" +
-            $"Token: {appointment.TokenNumber}\n" +
-            $"Patient: {patientName}\n" +
-            $"Doctor: {doctorName}\n" +
-            $"Date: {appointment.AppointmentDate:dd MMM yyyy} {appointment.AppointmentTime:hh\\:mm}";
+            if (OperatingSystem.IsMacOS())
+            {
+                var lp = Process.Start(new ProcessStartInfo("lp", $"\"{tempPath}\"")
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                });
+                lp?.WaitForExit(3000);
+                if (lp is not null && lp.ExitCode == 0)
+                    return Task.CompletedTask;
+            }
+            else if (OperatingSystem.IsWindows())
+            {
+                Process.Start(new ProcessStartInfo(tempPath)
+                {
+                    Verb = "print",
+                    UseShellExecute = true,
+                    CreateNoWindow = true
+                });
+                return Task.CompletedTask;
+            }
 
-        return DialogHelper.ShowWarningAsync("Token Slip", message);
+            Process.Start(new ProcessStartInfo(tempPath) { UseShellExecute = true });
+            return Task.CompletedTask;
+        }
+        catch
+        {
+            var clinicName = clinic?.ClinicName ?? "DermaCare Clinic";
+            var doctorName = appointment.Doctor?.User?.FullName ?? "Attending Doctor";
+            var patientName = string.IsNullOrWhiteSpace(appointment.DisplayPatientName)
+                ? "Walk-In Patient"
+                : appointment.DisplayPatientName;
+
+            var message =
+                $"{clinicName}\n" +
+                $"Token: {appointment.TokenNumber}\n" +
+                $"Patient: {patientName}\n" +
+                $"Doctor: {doctorName}\n" +
+                $"Date: {appointment.AppointmentDate:dd MMM yyyy} {appointment.AppointmentTime:hh\\:mm}";
+
+            return DialogHelper.ShowWarningAsync("Token Slip", message);
+        }
     }
 
     public static Task ShowBillSlipAsync(

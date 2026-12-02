@@ -47,7 +47,7 @@ public class ItemMetadata
 
 public class AppPosSettings
 {
-    public int ExpiryAlertDaysAhead { get; set; } = 60;
+    public int ExpiryAlertDaysAhead { get; set; } = 15;
     public SearchMatchMode SearchMatchMode { get; set; } = SearchMatchMode.Contains;
     public bool ShowOnlyInStockInPos { get; set; }
     public bool AllowBelowCostSale { get; set; }
@@ -227,7 +227,7 @@ public class PharmacyPosStore
 
             CREATE TABLE IF NOT EXISTS AppPosSettings (
                 Id INTEGER PRIMARY KEY CHECK (Id = 1),
-                ExpiryAlertDaysAhead INTEGER NOT NULL DEFAULT 60,
+                ExpiryAlertDaysAhead INTEGER NOT NULL DEFAULT 15,
                 SearchMatchMode INTEGER NOT NULL DEFAULT 0,
                 ShowOnlyInStockInPos INTEGER NOT NULL DEFAULT 0,
                 AllowBelowCostSale INTEGER NOT NULL DEFAULT 0,

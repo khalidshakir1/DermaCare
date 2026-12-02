@@ -26,11 +26,13 @@ public class DashboardViewModel : ViewModelBase
     private readonly IBillingService _billingService;
     private readonly IReportService _reportService;
     private readonly INavigationService _navigationService;
+    private readonly PharmacyPosStore _posStore;
     private readonly SemaphoreSlim _loadLock = new(1, 1);
 
     private int _todaysAppointmentCount;
     private int _lowStockCount;
     private int _expiringSoonCount;
+    private int _expiryAlertDays = 15;
     private decimal _todaysRevenue;
     private decimal _todaysDiscounts;
     private decimal _myTodaysRevenue;
@@ -47,7 +49,8 @@ public class DashboardViewModel : ViewModelBase
         IInventoryService inventoryService,
         IBillingService billingService,
         IReportService reportService,
-        INavigationService navigationService)
+        INavigationService navigationService,
+        PharmacyPosStore posStore)
     {
         _session = session;
         _appointmentRepository = appointmentRepository;
@@ -57,6 +60,7 @@ public class DashboardViewModel : ViewModelBase
         _billingService = billingService;
         _reportService = reportService;
         _navigationService = navigationService;
+        _posStore = posStore;
 
         TodaysQueue = new ObservableCollection<Appointment>();
         ReceptionistSummaries = new ObservableCollection<ReceptionistRevenueSummary>();
@@ -66,6 +70,7 @@ public class DashboardViewModel : ViewModelBase
         OpenPosCommand = new RelayCommand(() => _navigationService.NavigateTo<InvoiceViewModel>());
         OpenBookTokenCommand = new RelayCommand(() =>
             _navigationService.NavigateTo<AppointmentFormViewModel>(vm => _ = vm.InitializeAsync(false, DateTime.Today)));
+        OpenTokensCommand = new RelayCommand(() => _navigationService.NavigateTo<TokenViewModel>());
         OpenInventoryCommand = new RelayCommand(() => _navigationService.NavigateTo<InventoryViewModel>());
         IssueWalkInTokenCommand = new AsyncRelayCommand(IssueWalkInTokenAsync);
         CallNextTokenCommand = new AsyncRelayCommand(CallNextTokenAsync);
@@ -114,6 +119,7 @@ public class DashboardViewModel : ViewModelBase
     public int TodaysAppointmentCount { get => _todaysAppointmentCount; private set => SetProperty(ref _todaysAppointmentCount, value); }
     public int LowStockCount { get => _lowStockCount; private set => SetProperty(ref _lowStockCount, value); }
     public int ExpiringSoonCount { get => _expiringSoonCount; private set => SetProperty(ref _expiringSoonCount, value); }
+    public int ExpiryAlertDays { get => _expiryAlertDays; private set => SetProperty(ref _expiryAlertDays, value); }
     public decimal TodaysRevenue { get => _todaysRevenue; private set => SetProperty(ref _todaysRevenue, value); }
     public decimal TodaysDiscounts { get => _todaysDiscounts; private set => SetProperty(ref _todaysDiscounts, value); }
     public decimal MyTodaysRevenue { get => _myTodaysRevenue; private set => SetProperty(ref _myTodaysRevenue, value); }
@@ -132,6 +138,7 @@ public class DashboardViewModel : ViewModelBase
     public ICommand OpenSaleSummaryCommand { get; }
     public ICommand OpenPosCommand { get; }
     public ICommand OpenBookTokenCommand { get; }
+    public ICommand OpenTokensCommand { get; }
     public ICommand IssueWalkInTokenCommand { get; }
     public ICommand CallNextTokenCommand { get; }
     public ICommand OpenInventoryCommand { get; }
@@ -177,9 +184,10 @@ public class DashboardViewModel : ViewModelBase
         if (!await _loadLock.WaitAsync(0)) return;
         try
         {
+            var alertDays = _posStore.GetSettings().ExpiryAlertDaysAhead;
             var today = await _appointmentRepository.GetByDateAsync(DateTime.Today);
             var lowStock = await _inventoryService.GetLowStockMedicinesAsync();
-            var expiring = await _inventoryService.GetExpiringBatchesAsync(60);
+            var expiring = await _inventoryService.GetExpiringBatchesAsync(alertDays);
             var todaysRevenue = await _billingService.GetTodaysRevenueAsync();
             var todaysDiscounts = await _billingService.GetTodaysDiscountsAsync();
 
@@ -212,6 +220,7 @@ public class DashboardViewModel : ViewModelBase
                 OnPropertyChanged(nameof(NextWaitingText));
 
                 LowStockCount = lowStock.Count;
+                ExpiryAlertDays = alertDays;
                 ExpiringSoonCount = expiring.Count;
                 TodaysRevenue = todaysRevenue;
                 TodaysDiscounts = todaysDiscounts;

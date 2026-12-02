@@ -9,6 +9,69 @@ namespace DermaCare.Avalonia.Helpers;
 
 public static class SalesSlipPdfExporter
 {
+    public static void ExportTokenSlip(
+        Appointment appointment,
+        ClinicProfile? clinic,
+        string outputPath)
+    {
+        var doc = new Document();
+        var section = doc.AddSection();
+        section.PageSetup.PageWidth = Unit.FromMillimeter(80);
+        section.PageSetup.PageHeight = Unit.FromMillimeter(120);
+        section.PageSetup.LeftMargin = Unit.FromMillimeter(4);
+        section.PageSetup.RightMargin = Unit.FromMillimeter(4);
+        section.PageSetup.TopMargin = Unit.FromMillimeter(5);
+        section.PageSetup.BottomMargin = Unit.FromMillimeter(5);
+
+        var clinicName = string.IsNullOrWhiteSpace(clinic?.ClinicName) ? "DERMACARE CLINIC" : clinic!.ClinicName.ToUpperInvariant();
+        var cName = section.AddParagraph(clinicName);
+        cName.Format.Alignment = ParagraphAlignment.Center;
+        cName.Format.Font.Size = 11;
+        cName.Format.Font.Bold = true;
+
+        if (!string.IsNullOrWhiteSpace(clinic?.Phone))
+        {
+            var ph = section.AddParagraph($"PH#: {clinic!.Phone}");
+            ph.Format.Alignment = ParagraphAlignment.Center;
+            ph.Format.Font.Size = 8;
+        }
+
+        AddDivider(section);
+
+        var lbl = section.AddParagraph("OPD TOKEN SLIP");
+        lbl.Format.Alignment = ParagraphAlignment.Center;
+        lbl.Format.Font.Size = 9;
+        lbl.Format.Font.Bold = true;
+
+        var tok = section.AddParagraph(string.IsNullOrWhiteSpace(appointment.TokenNumber) ? "---" : appointment.TokenNumber);
+        tok.Format.Alignment = ParagraphAlignment.Center;
+        tok.Format.Font.Size = 24;
+        tok.Format.Font.Bold = true;
+        tok.Format.SpaceBefore = 4;
+        tok.Format.SpaceAfter = 4;
+
+        var patient = string.IsNullOrWhiteSpace(appointment.DisplayPatientName) ? "Walk-In Patient" : appointment.DisplayPatientName;
+        var doctor = appointment.Doctor?.User?.FullName ?? "Attending Doctor";
+
+        var p1 = section.AddParagraph($"Patient: {patient}");
+        p1.Format.Font.Size = 9;
+        var p2 = section.AddParagraph($"Doctor: {doctor}");
+        p2.Format.Font.Size = 9;
+        var p3 = section.AddParagraph($"Date: {appointment.AppointmentDate:dd-MMM-yyyy}  {appointment.AppointmentTime:hh\\:mm}");
+        p3.Format.Font.Size = 8.5;
+
+        AddDivider(section);
+
+        var wait = section.AddParagraph("Please wait for your turn.");
+        wait.Format.Alignment = ParagraphAlignment.Center;
+        wait.Format.Font.Size = 8.5;
+        wait.Format.Font.Bold = true;
+
+        var renderer = new PdfDocumentRenderer { Document = doc };
+        renderer.RenderDocument();
+        renderer.PdfDocument.Save(outputPath);
+    }
+
     public static void ExportSalesSlip(
         Invoice invoice,
         ClinicProfile? clinic,

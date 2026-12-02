@@ -9,6 +9,7 @@
         <KeyBinding Gesture="F6" Command="{Binding HoldCurrentBillCommand}" />
         <KeyBinding Gesture="F10" Command="{Binding ApplyFullPackCommand}" />
         <KeyBinding Gesture="F12" Command="{Binding PayFullAndCreateCommand}" />
+        <KeyBinding Gesture="Escape" Command="{Binding DismissSearchDropdownCommand}" />
     </UserControl.KeyBindings>
 
     <Grid Margin="16" ColumnDefinitions="1.25*,16,*">
@@ -46,75 +47,77 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <!-- Patient / Walk-in Customer -->
-                    <Grid ColumnDefinitions="180,8,*,8,150">
-                        <ComboBox Grid.Column="0"
-                                  x:Name="PatientComboBox"
-                                  ItemsSource="{Binding Patients}"
-                                  SelectedItem="{Binding SelectedPatient}"
-                                  PlaceholderText="Patient (F4)">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="models:Patient">
-                                    <TextBlock Text="{Binding FullName}" />
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <TextBox Grid.Column="2"
-                                 Text="{Binding CustomerName}"
-                                 PlaceholderText="Walk-in / Customer Name" />
-                        <TextBox Grid.Column="4"
-                                 Text="{Binding CustomerPhone}"
-                                 PlaceholderText="Phone (optional)" />
+                    <!-- Walk-in Customer (Optional) -->
+                    <Grid ColumnDefinitions="*,8,160">
+                        <StackPanel Grid.Column="0" Spacing="2">
+                            <TextBlock Text="Customer Name (Optional) [F4]" FontSize="11" Opacity="0.7" />
+                            <TextBox x:Name="CustomerNameBox"
+                                     Text="{Binding CustomerName}"
+                                     PlaceholderText="Walk-in if blank" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="2">
+                            <TextBlock Text="Phone (Optional)" FontSize="11" Opacity="0.7" />
+                            <TextBox Text="{Binding CustomerPhone}"
+                                     PlaceholderText="03XX-XXXXXXX" />
+                        </StackPanel>
                     </Grid>
 
-                    <!-- Fast Barcode / Formula / Name Search Bar -->
+                    <!-- Fast Barcode / Medicine Variant Search with Live Dropdown -->
                     <StackPanel Spacing="6">
+                        <TextBlock Text="Search Medicine / Formula / Barcode (F2, Up/Down + Enter to Add)" FontSize="11" Opacity="0.7" />
                         <DockPanel>
-                            <Button DockPanel.Dock="Right"
-                                    Classes="primary"
-                                    Content="Add (Enter)"
-                                    Command="{Binding ScanOrSearchMedicineCommand}"
-                                    Margin="8,0,0,0" />
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0">
+                                <Button Classes="primary" Content="Add (Enter)" Command="{Binding ScanOrSearchMedicineCommand}" />
+                                <Button Content="Full Pack (F10)" Command="{Binding ApplyFullPackCommand}" />
+                            </StackPanel>
                             <TextBox x:Name="PosScanBox"
                                      Text="{Binding PosScanText}"
-                                     PlaceholderText="F2: Scan Barcode, Name, Formula/Generic, Brand...">
+                                     PlaceholderText="Enter medicine name, formula, or scan barcode">
                                 <TextBox.KeyBindings>
                                     <KeyBinding Gesture="Enter" Command="{Binding ScanOrSearchMedicineCommand}" />
                                     <KeyBinding Gesture="Down" Command="{Binding SelectNextSearchResultCommand}" />
                                     <KeyBinding Gesture="Up" Command="{Binding SelectPrevSearchResultCommand}" />
+                                    <KeyBinding Gesture="Escape" Command="{Binding DismissSearchDropdownCommand}" />
                                 </TextBox.KeyBindings>
                             </TextBox>
                         </DockPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="14">
-                            <CheckBox Content="Prefix Match" IsChecked="{Binding UsePrefixSearch}" />
-                            <CheckBox Content="In-Stock Only (&gt;0)" IsChecked="{Binding InStockOnly}" />
+
+                        <!-- Live Variant Search Results Dropdown -->
+                        <Border IsVisible="{Binding ShowSearchDropdown}"
+                                BorderBrush="#00897B"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="4">
+                            <ListBox x:Name="SearchResultsList"
+                                     ItemsSource="{Binding Medicines}"
+                                     SelectedItem="{Binding SelectedMedicine}"
+                                     MaxHeight="170"
+                                     DoubleTapped="SearchResultsList_OnDoubleTapped">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="models:Medicine">
+                                        <Grid ColumnDefinitions="*,140,85,80,80">
+                                            <TextBlock Grid.Column="0" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="1" Text="{Binding GenericName}" Opacity="0.75" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Category}" Opacity="0.75" />
+                                            <TextBlock Grid.Column="3" Text="{Binding CurrentStock, StringFormat='Stk: {0}'}" Foreground="#1565C0" FontWeight="SemiBold" />
+                                            <TextBlock Grid.Column="4" Text="{Binding SellingPrice, StringFormat='Rs. {0:N0}'}" Foreground="#00796B" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+
+                        <StackPanel Orientation="Horizontal" Spacing="12">
                             <CheckBox Content="Return Without Receipt" IsChecked="{Binding IsReturnWithoutReceiptMode}" />
+                            <TextBox Width="220"
+                                     Text="{Binding ReturnReason}"
+                                     PlaceholderText="Return reason"
+                                     IsVisible="{Binding IsReturnWithoutReceiptMode}" />
                         </StackPanel>
                     </StackPanel>
 
-                    <!-- Item Entry Tabs -->
+                    <!-- Non-Medicine Item Entry Tabs -->
                     <TabControl>
-                        <TabItem Header="Medicine (Stock)">
-                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,4">
-                                <ComboBox Width="280"
-                                          ItemsSource="{Binding Medicines}"
-                                          SelectedItem="{Binding SelectedMedicine}">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate x:DataType="models:Medicine">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                                <TextBlock Text="{Binding CurrentStock, StringFormat=' (Stock: {0})'}" Opacity="0.7" />
-                                                <TextBlock Text="{Binding SellingPrice, StringFormat=' - Rs. {0:N0}'}" Foreground="#00796B" />
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                                <TextBox Width="65" Text="{Binding MedicineQuantity}" PlaceholderText="Qty" />
-                                <Button Content="Add" Command="{Binding AddMedicineCommand}" />
-                                <Button Content="Full Pack (F10)" Command="{Binding ApplyFullPackCommand}" />
-                            </StackPanel>
-                        </TabItem>
-
                         <TabItem Header="Consultation">
                             <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,4">
                                 <TextBox Width="160" Text="{Binding ConsultationFee}" PlaceholderText="Consultation Fee (Rs.)" />
@@ -149,19 +152,22 @@
                     </TabControl>
 
                     <!-- Line Items Table -->
-                    <DataGrid ItemsSource="{Binding LineItems}"
+                    <DataGrid x:Name="LineItemsGrid"
+                              ItemsSource="{Binding LineItems}"
                               SelectedItem="{Binding SelectedLineItem}"
                               AutoGenerateColumns="False"
                               IsReadOnly="True"
+                              CanUserResizeColumns="True"
+                              HorizontalScrollBarVisibility="Auto"
                               SelectionMode="Single"
                               Height="160">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Item" Binding="{Binding Description}" MinWidth="150" Width="*" x:DataType="models:InvoiceItem" />
-                            <DataGridTextColumn Header="Rate" Binding="{Binding UnitPrice, StringFormat='Rs. {0:N0}'}" MinWidth="75" Width="Auto" x:DataType="models:InvoiceItem" />
-                            <DataGridTextColumn Header="Qty" Binding="{Binding Quantity}" MinWidth="45" Width="Auto" x:DataType="models:InvoiceItem" />
-                            <DataGridTextColumn Header="Dis" Binding="{Binding EffectiveDiscount, StringFormat='Rs. {0:N0}'}" MinWidth="65" Width="Auto" x:DataType="models:InvoiceItem" />
-                            <DataGridTextColumn Header="Total" Binding="{Binding LineTotal, StringFormat='Rs. {0:N0}'}" MinWidth="80" Width="Auto" x:DataType="models:InvoiceItem" />
-                            <DataGridTemplateColumn Header="Adjust" Width="115">
+                            <DataGridTextColumn Header="Item" Binding="{Binding Description}" MinWidth="160" Width="*" x:DataType="models:InvoiceItem" />
+                            <DataGridTextColumn Header="Rate (Rs.)" Binding="{Binding UnitPrice, StringFormat='Rs. {0:N0}'}" MinWidth="85" Width="Auto" x:DataType="models:InvoiceItem" />
+                            <DataGridTextColumn Header="Qty" Binding="{Binding Quantity}" MinWidth="55" Width="Auto" x:DataType="models:InvoiceItem" />
+                            <DataGridTextColumn Header="Discount" Binding="{Binding EffectiveDiscount, StringFormat='Rs. {0:N0}'}" MinWidth="85" Width="Auto" x:DataType="models:InvoiceItem" />
+                            <DataGridTextColumn Header="Line Total" Binding="{Binding LineTotal, StringFormat='Rs. {0:N0}'}" MinWidth="95" Width="Auto" x:DataType="models:InvoiceItem" />
+                            <DataGridTemplateColumn Header="Adjust" MinWidth="120" Width="Auto">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="models:InvoiceItem">
                                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -184,46 +190,42 @@
                         </DataGrid.Columns>
                     </DataGrid>
 
-                    <!-- Per-Item Discount & Return Reason -->
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="Item Disc:" VerticalAlignment="Center" Opacity="0.75" />
-                        <TextBox Width="95" Text="{Binding ItemDiscountAmount}" PlaceholderText="Rs." />
-                        <TextBox Width="85" Text="{Binding ItemDiscountPercent}" PlaceholderText="%" />
-                        <Button Content="Apply" Command="{Binding ApplyItemDiscountCommand}" />
-                        <TextBox Width="190"
-                                 Text="{Binding ReturnReason}"
-                                 PlaceholderText="Return reason"
-                                 IsVisible="{Binding IsReturnWithoutReceiptMode}" />
-                    </StackPanel>
+                    <!-- Clean Single Discount Row -->
+                    <Grid ColumnDefinitions="130,8,105,8,*">
+                        <StackPanel Grid.Column="0" Spacing="2">
+                            <TextBlock Text="Discount (Rs.) [F9]" FontSize="11" Opacity="0.7" />
+                            <TextBox x:Name="BillDiscountBox" Text="{Binding DiscountAmount}" PlaceholderText="0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="2">
+                            <TextBlock Text="Discount (%)" FontSize="11" Opacity="0.7" />
+                            <TextBox Text="{Binding DiscountPercent}" PlaceholderText="0%" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4" Spacing="2">
+                            <TextBlock Text="Discount Note (Optional)" FontSize="11" Opacity="0.7" />
+                            <TextBox Text="{Binding DiscountReason}" PlaceholderText="Reason / Note" />
+                        </StackPanel>
+                    </Grid>
 
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBox x:Name="BillDiscountBox" Width="120" Text="{Binding DiscountAmount}" PlaceholderText="F9: Disc (Rs.)" />
-                        <TextBox Width="105" Text="{Binding DiscountPercent}" PlaceholderText="Disc (%)" />
-                        <Button Content="10%" Command="{Binding ApplyPercentPresetCommand}" CommandParameter="10" />
-                        <Button Content="20%" Command="{Binding ApplyPercentPresetCommand}" CommandParameter="20" />
-                        <Button Content="50%" Command="{Binding ApplyPercentPresetCommand}" CommandParameter="50" />
-                        <Button Content="Full" Command="{Binding ApplyFullDiscountCommand}" />
-                    </StackPanel>
-
-                    <DockPanel>
-                        <TextBlock DockPanel.Dock="Right"
-                                   Text="{Binding ProfitMarginText}"
-                                   IsVisible="{Binding IsAdmin}"
-                                   VerticalAlignment="Center"
-                                   Foreground="#1565C0"
-                                   FontWeight="SemiBold"
-                                   Margin="12,0,0,0" />
-                        <TextBox Text="{Binding DiscountReason}" PlaceholderText="Discount Ref / Notes" />
-                    </DockPanel>
+                    <TextBlock Text="{Binding ProfitMarginText}"
+                               IsVisible="{Binding IsAdmin}"
+                               Foreground="#1565C0"
+                               FontWeight="SemiBold" />
 
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBox x:Name="PayNowBox" Width="140" Text="{Binding InitialPaymentAmount}" PlaceholderText="F8: You Paid (Rs.)" />
-                        <Button Content="Exact" Command="{Binding FillInitialFullCommand}" />
-                        <ComboBox Width="140" ItemsSource="{Binding PaymentMethods}" SelectedItem="{Binding InitialPaymentMethod}" />
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="You Paid (Rs.) [F8]" FontSize="11" Opacity="0.7" />
+                            <TextBox x:Name="PayNowBox" Width="140" Text="{Binding InitialPaymentAmount}" PlaceholderText="0" />
+                        </StackPanel>
+                        <Button Content="Exact" Command="{Binding FillInitialFullCommand}" VerticalAlignment="Bottom" />
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Payment Method" FontSize="11" Opacity="0.7" />
+                            <ComboBox Width="140" ItemsSource="{Binding PaymentMethods}" SelectedItem="{Binding InitialPaymentMethod}" />
+                        </StackPanel>
                         <TextBlock Text="{Binding LiveBalanceText}"
                                    FontWeight="SemiBold"
                                    Foreground="#00796B"
-                                   VerticalAlignment="Center" />
+                                   VerticalAlignment="Bottom"
+                                   Margin="4,0,0,6" />
                     </StackPanel>
 
                     <DockPanel>
@@ -253,14 +255,16 @@
                           SelectedItem="{Binding SelectedInvoice}"
                           AutoGenerateColumns="False"
                           IsReadOnly="True"
+                          CanUserResizeColumns="True"
+                          HorizontalScrollBarVisibility="Auto"
                           Height="240">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Bill #" Binding="{Binding BillNumber}" Width="95" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Customer" Binding="{Binding DisplayCustomerName}" Width="*" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Date" Binding="{Binding IssuedAt, StringFormat='dd/MM/yyyy'}" Width="85" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Total" Binding="{Binding TotalAmount, StringFormat='Rs. {0:N0}'}" Width="80" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Paid" Binding="{Binding PaidAmount, StringFormat='Rs. {0:N0}'}" Width="80" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="95" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Bill #" Binding="{Binding BillNumber}" MinWidth="95" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Customer" Binding="{Binding DisplayCustomerName}" MinWidth="130" Width="*" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Date" Binding="{Binding IssuedAt, StringFormat='dd/MM/yyyy'}" MinWidth="95" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Total" Binding="{Binding TotalAmount, StringFormat='Rs. {0:N0}'}" MinWidth="85" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Paid" Binding="{Binding PaidAmount, StringFormat='Rs. {0:N0}'}" MinWidth="85" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" MinWidth="90" Width="Auto" x:DataType="models:Invoice" />
                     </DataGrid.Columns>
                 </DataGrid>
 

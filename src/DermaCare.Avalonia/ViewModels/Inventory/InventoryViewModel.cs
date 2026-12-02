@@ -50,12 +50,13 @@ public class InventoryViewModel : ViewModelBase
 
     // Add / Edit Medicine fields
     private string _medName = string.Empty;
+    private string _medStrength = string.Empty;
     private string _medGeneric = string.Empty;
     private string _medCompany = string.Empty;
     private string _medBarcode = string.Empty;
-    private string _medCategory = "Cream";
-    private string _medUnit = "Tube";
-    private int _medPackSize = 1;
+    private string _medCategory = "Tablet";
+    private string _medUnit = "Tablet";
+    private int _medPackSize = 10;
     private int _medMinStock = 10;
     private int _medReorderLevel = 20;
     private decimal _medPurchasePrice;
@@ -67,10 +68,14 @@ public class InventoryViewModel : ViewModelBase
 
     // Stock In (Quick Single Batch) fields
     private string _stockLookupText = string.Empty;
+    private bool _showStockSearchDropdown;
     private string? _selectedSupplierFilter;
     private string _batchNumber = string.Empty;
     private DateTime _expiryDate = DateTime.Today.AddMonths(12);
+    private int _purchasePacks = 1;
+    private int _purchaseExtraLoose;
     private int _purchaseQuantity = 10;
+    private decimal _batchPackPurchasePrice;
     private decimal _batchPurchasePrice;
     private decimal _batchSellingPrice;
     private string _supplier = string.Empty;
@@ -117,7 +122,7 @@ public class InventoryViewModel : ViewModelBase
 
     private int _lowStockCount;
     private int _expiringCount;
-    private int _expiryAlertDays = 60;
+    private int _expiryAlertDays = 15;
     private decimal _totalStockValue;
     private string? _statusMessage;
 
@@ -138,6 +143,7 @@ public class InventoryViewModel : ViewModelBase
 
         Medicines = new ObservableCollection<Medicine>();
         FilteredStockMedicines = new ObservableCollection<Medicine>();
+        StockSearchSuggestions = new ObservableCollection<Medicine>();
         Suppliers = new ObservableCollection<string>();
         ExpiringBatches = new ObservableCollection<MedicineBatch>();
         Transactions = new ObservableCollection<StockTransaction>();
@@ -147,8 +153,9 @@ public class InventoryViewModel : ViewModelBase
         HeldPurchases = new ObservableCollection<HeldPurchaseDraft>();
         PoRows = new ObservableCollection<PurchaseOrderItemRow>();
 
-        Categories = new[] { "Cream", "Ointment", "Gel", "Lotion", "Tablet", "Capsule", "Syrup", "Shampoo", "Injection", "Soap/Wash" };
-        Units = new[] { "Tube", "Bottle", "Pack", "Strip", "Vial", "Pcs" };
+        Categories = new[] { "Tablet", "Capsule", "Cream", "Ointment", "Gel", "Lotion", "Syrup", "Shampoo", "Injection", "Soap/Wash" };
+        Units = new[] { "Tablet", "Capsule", "Tube", "Bottle", "Pack", "Strip", "Vial", "Pcs" };
+        Strengths = new[] { "", "5mg", "10mg", "20mg", "25mg", "40mg", "50mg", "100mg", "125mg", "200mg", "250mg", "400mg", "500mg", "625mg", "1000mg", "0.1%", "0.5%", "1%", "2%", "5%", "10%", "15ml", "30ml", "60ml", "100ml", "120ml" };
         AdjustTypes = new[] { StockTransactionType.Dispensed, StockTransactionType.Returned, StockTransactionType.Adjusted, StockTransactionType.Expired };
         PurchaseTypes = new[] { "Cash", "Credit" };
         PoModes = Enum.GetValues<PurchaseOrderMode>();
@@ -156,6 +163,10 @@ public class InventoryViewModel : ViewModelBase
         SearchCommand = new AsyncRelayCommand(LoadMedicinesAsync);
         LookupMedicineCommand = new AsyncRelayCommand(LookupMedicineAsync);
         AddMedicineCommand = new AsyncRelayCommand(AddMedicineAsync);
+        ClearMedicineFormCommand = new RelayCommand(ClearMedicineForm);
+        LoadSelectedMedicineForEditCommand = new RelayCommand(LoadSelectedMedicineForEdit, () => SelectedMedicine is not null);
+        SelectStockSuggestionCommand = new RelayCommand<Medicine>(SelectStockSuggestion);
+        DismissStockDropdownCommand = new RelayCommand(() => ShowStockSearchDropdown = false);
         _updateMedicineCommand = new AsyncRelayCommand(UpdateMedicineAsync, () => SelectedMedicine is not null);
         _addStockCommand = new AsyncRelayCommand(AddStockAsync, () => SelectedMedicine is not null);
         _adjustStockCommand = new AsyncRelayCommand(AdjustStockAsync, () => SelectedMedicine is not null);
@@ -236,32 +247,21 @@ public class InventoryViewModel : ViewModelBase
                 _updateMedicineCommand.NotifyCanExecuteChanged();
                 _addStockCommand.NotifyCanExecuteChanged();
                 _adjustStockCommand.NotifyCanExecuteChanged();
+                LoadSelectedMedicineForEditCommand.NotifyCanExecuteChanged();
                 OnPropertyChanged(nameof(SelectedPackSummary));
+                OnPropertyChanged(nameof(SelectedPackSize));
+                OnPropertyChanged(nameof(StockUnitsPreview));
 
                 if (value is not null)
                 {
                     var meta = _posStore.GetItemMetadata(value.MedicineId, value.PurchasePrice);
                     BatchPurchasePrice = value.PurchasePrice;
+                    BatchPackPurchasePrice = Math.Round(value.PurchasePrice * Math.Max(1, meta.PackSize), 2);
                     BatchSellingPrice = value.SellingPrice;
                     LineTradePrice = value.PurchasePrice * meta.PackSize;
                     LineSalePrice = value.SellingPrice * meta.PackSize;
                     Supplier = value.Company ?? string.Empty;
-
-                    MedName = value.Name;
-                    MedGeneric = value.GenericName ?? string.Empty;
-                    MedCompany = value.Company ?? string.Empty;
-                    MedBarcode = value.Barcode ?? string.Empty;
-                    MedCategory = value.Category;
-                    MedUnit = value.Unit;
-                    MedPackSize = meta.PackSize;
-                    MedMinStock = value.MinStockLevel;
-                    MedReorderLevel = meta.ReorderLevel;
-                    MedPurchasePrice = value.PurchasePrice;
-                    MedSellingPrice = value.SellingPrice;
-                    MedWholesalePrice = meta.WholesalePrice;
-                    MedMaxDiscount = meta.MaxDiscountPercent;
-                    MedRackLocation = meta.RackLocation;
-                    MedTaxCode = meta.TaxCode;
+                    RecalculatePurchaseQuantity();
                 }
             }
         }
@@ -273,11 +273,17 @@ public class InventoryViewModel : ViewModelBase
         {
             if (SelectedMedicine is null) return "None selected";
             var meta = _posStore.GetItemMetadata(SelectedMedicine.MedicineId, SelectedMedicine.PurchasePrice);
-            return $"{SelectedMedicine.Name} — {PharmacyPosStore.FormatPackAndLoose(SelectedMedicine.CurrentStock, meta.PackSize)} (Avg Cost: Rs. {meta.AverageCost:N2})";
+            return CanEditInventory
+                ? $"{SelectedMedicine.Name} — {PharmacyPosStore.FormatPackAndLoose(SelectedMedicine.CurrentStock, meta.PackSize)} (Avg Cost: Rs. {meta.AverageCost:N2})"
+                : $"{SelectedMedicine.Name} — {PharmacyPosStore.FormatPackAndLoose(SelectedMedicine.CurrentStock, meta.PackSize)}";
         }
     }
 
     public string MedName { get => _medName; set => SetProperty(ref _medName, value); }
+    public string MedStrength { get => _medStrength; set => SetProperty(ref _medStrength, value); }
+    public string[] Strengths { get; }
+    public IRelayCommand ClearMedicineFormCommand { get; }
+    public IRelayCommand LoadSelectedMedicineForEditCommand { get; }
     public string MedGeneric { get => _medGeneric; set => SetProperty(ref _medGeneric, value); }
     public string MedCompany { get => _medCompany; set => SetProperty(ref _medCompany, value); }
     public string MedBarcode { get => _medBarcode; set => SetProperty(ref _medBarcode, value); }
@@ -293,7 +299,32 @@ public class InventoryViewModel : ViewModelBase
     public string MedRackLocation { get => _medRackLocation; set => SetProperty(ref _medRackLocation, value); }
     public string MedTaxCode { get => _medTaxCode; set => SetProperty(ref _medTaxCode, value); }
 
-    public string StockLookupText { get => _stockLookupText; set => SetProperty(ref _stockLookupText, value); }
+    public int SelectedPackSize => SelectedMedicine is null
+        ? 1
+        : Math.Max(1, _posStore.GetItemMetadata(SelectedMedicine.MedicineId, SelectedMedicine.PurchasePrice).PackSize);
+
+    public string StockUnitsPreview => SelectedMedicine is null
+        ? "Select a medicine above"
+        : $"Adding {PurchasePacks} pack(s) x {SelectedPackSize} + {PurchaseExtraLoose} loose = {PurchaseQuantity} {SelectedMedicine.Unit}s to stock";
+
+    public ObservableCollection<Medicine> StockSearchSuggestions { get; }
+    public IRelayCommand<Medicine> SelectStockSuggestionCommand { get; }
+    public IRelayCommand DismissStockDropdownCommand { get; }
+    public bool ShowStockSearchDropdown
+    {
+        get => _showStockSearchDropdown;
+        set => SetProperty(ref _showStockSearchDropdown, value);
+    }
+
+    public string StockLookupText
+    {
+        get => _stockLookupText;
+        set
+        {
+            if (SetProperty(ref _stockLookupText, value))
+                RefreshStockSuggestions();
+        }
+    }
     public string? SelectedSupplierFilter
     {
         get => _selectedSupplierFilter;
@@ -305,7 +336,42 @@ public class InventoryViewModel : ViewModelBase
     }
     public string BatchNumber { get => _batchNumber; set => SetProperty(ref _batchNumber, value); }
     public DateTime ExpiryDate { get => _expiryDate; set => SetProperty(ref _expiryDate, value); }
-    public int PurchaseQuantity { get => _purchaseQuantity; set => SetProperty(ref _purchaseQuantity, value); }
+    public int PurchasePacks
+    {
+        get => _purchasePacks;
+        set
+        {
+            if (SetProperty(ref _purchasePacks, value))
+                RecalculatePurchaseQuantity();
+        }
+    }
+    public int PurchaseExtraLoose
+    {
+        get => _purchaseExtraLoose;
+        set
+        {
+            if (SetProperty(ref _purchaseExtraLoose, value))
+                RecalculatePurchaseQuantity();
+        }
+    }
+    public int PurchaseQuantity
+    {
+        get => _purchaseQuantity;
+        set
+        {
+            if (SetProperty(ref _purchaseQuantity, value))
+                OnPropertyChanged(nameof(StockUnitsPreview));
+        }
+    }
+    public decimal BatchPackPurchasePrice
+    {
+        get => _batchPackPurchasePrice;
+        set
+        {
+            if (SetProperty(ref _batchPackPurchasePrice, value))
+                BatchPurchasePrice = Math.Round(value / Math.Max(1, SelectedPackSize), 2);
+        }
+    }
     public decimal BatchPurchasePrice { get => _batchPurchasePrice; set => SetProperty(ref _batchPurchasePrice, value); }
     public decimal BatchSellingPrice { get => _batchSellingPrice; set => SetProperty(ref _batchSellingPrice, value); }
     public string Supplier { get => _supplier; set => SetProperty(ref _supplier, value); }
@@ -449,6 +515,7 @@ public class InventoryViewModel : ViewModelBase
 
             var distinctSuppliers = Medicines
                 .Select(m => m.Company?.Trim())
+                .Concat(ExpiringBatches.Select(b => b.Supplier?.Trim()))
                 .Where(s => !string.IsNullOrWhiteSpace(s))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(s => s)
@@ -711,6 +778,41 @@ public class InventoryViewModel : ViewModelBase
         }
     }
 
+    private void RefreshStockSuggestions()
+    {
+        StockSearchSuggestions.Clear();
+        var query = StockLookupText?.Trim();
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            ShowStockSearchDropdown = false;
+            return;
+        }
+
+        var matches = Medicines
+            .Where(m =>
+                m.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(m.GenericName) && m.GenericName.Contains(query, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrWhiteSpace(m.Barcode) && m.Barcode.Contains(query, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrWhiteSpace(m.Company) && m.Company.Contains(query, StringComparison.OrdinalIgnoreCase)))
+            .Take(12)
+            .ToList();
+
+        foreach (var m in matches)
+            StockSearchSuggestions.Add(m);
+
+        ShowStockSearchDropdown = StockSearchSuggestions.Count > 0;
+    }
+
+    private void SelectStockSuggestion(Medicine? med)
+    {
+        if (med is null) return;
+        SelectedMedicine = med;
+        _stockLookupText = med.Name;
+        OnPropertyChanged(nameof(StockLookupText));
+        ShowStockSearchDropdown = false;
+        StatusMessage = $"Selected: {med.Name} (Current Stock: {med.CurrentStock})";
+    }
+
     private void RefreshFilteredStockMedicines()
     {
         FilteredStockMedicines.Clear();
@@ -761,11 +863,69 @@ public class InventoryViewModel : ViewModelBase
         }
     }
 
+    private void RecalculatePurchaseQuantity()
+    {
+        PurchaseQuantity = (Math.Max(0, PurchasePacks) * SelectedPackSize) + Math.Max(0, PurchaseExtraLoose);
+        OnPropertyChanged(nameof(StockUnitsPreview));
+    }
+
+    private void ClearMedicineForm()
+    {
+        MedName = string.Empty;
+        MedStrength = string.Empty;
+        MedGeneric = string.Empty;
+        MedCompany = string.Empty;
+        MedBarcode = string.Empty;
+        MedCategory = "Tablet";
+        MedUnit = "Tablet";
+        MedPackSize = 10;
+        MedMinStock = 10;
+        MedReorderLevel = 20;
+        MedPurchasePrice = 0;
+        MedSellingPrice = 0;
+        MedWholesalePrice = 0;
+        MedMaxDiscount = 100m;
+        MedRackLocation = string.Empty;
+        MedTaxCode = string.Empty;
+        StatusMessage = "Ready to add a new medicine.";
+    }
+
+    private void LoadSelectedMedicineForEdit()
+    {
+        if (SelectedMedicine is null) return;
+        var meta = _posStore.GetItemMetadata(SelectedMedicine.MedicineId, SelectedMedicine.PurchasePrice);
+        MedName = SelectedMedicine.Name;
+        MedStrength = string.Empty;
+        MedGeneric = SelectedMedicine.GenericName ?? string.Empty;
+        MedCompany = SelectedMedicine.Company ?? string.Empty;
+        MedBarcode = SelectedMedicine.Barcode ?? string.Empty;
+        MedCategory = SelectedMedicine.Category;
+        MedUnit = SelectedMedicine.Unit;
+        MedPackSize = meta.PackSize;
+        MedMinStock = SelectedMedicine.MinStockLevel;
+        MedReorderLevel = meta.ReorderLevel;
+        MedPurchasePrice = SelectedMedicine.PurchasePrice;
+        MedSellingPrice = SelectedMedicine.SellingPrice;
+        MedWholesalePrice = meta.WholesalePrice;
+        MedMaxDiscount = meta.MaxDiscountPercent;
+        MedRackLocation = meta.RackLocation;
+        MedTaxCode = meta.TaxCode;
+        StatusMessage = $"Loaded '{SelectedMedicine.Name}' for editing.";
+    }
+
     private async Task AddMedicineAsync()
     {
+        var fullName = MedName.Trim();
+        var strength = MedStrength.Trim();
+        if (!string.IsNullOrWhiteSpace(strength) &&
+            !fullName.Contains(strength, StringComparison.OrdinalIgnoreCase))
+        {
+            fullName = $"{fullName} {strength}";
+        }
+
         var med = new Medicine
         {
-            Name = MedName,
+            Name = fullName,
             GenericName = MedGeneric,
             Company = MedCompany,
             Barcode = MedBarcode,
@@ -795,12 +955,7 @@ public class InventoryViewModel : ViewModelBase
             TaxCode = MedTaxCode
         });
 
-        MedName = string.Empty;
-        MedGeneric = string.Empty;
-        MedCompany = string.Empty;
-        MedBarcode = string.Empty;
-        MedPurchasePrice = 0;
-        MedSellingPrice = 0;
+        ClearMedicineForm();
         ShowQuickNewItem = false;
         StatusMessage = $"Added medicine '{result.Data.Name}'.";
         await LoadAllAsync();
@@ -810,7 +965,15 @@ public class InventoryViewModel : ViewModelBase
     private async Task UpdateMedicineAsync()
     {
         if (SelectedMedicine is null) return;
-        SelectedMedicine.Name = MedName;
+        var fullName = MedName.Trim();
+        var strength = MedStrength.Trim();
+        if (!string.IsNullOrWhiteSpace(strength) &&
+            !fullName.Contains(strength, StringComparison.OrdinalIgnoreCase))
+        {
+            fullName = $"{fullName} {strength}";
+        }
+
+        SelectedMedicine.Name = fullName;
         SelectedMedicine.GenericName = MedGeneric;
         SelectedMedicine.Company = MedCompany;
         SelectedMedicine.Barcode = MedBarcode;
@@ -859,12 +1022,17 @@ public class InventoryViewModel : ViewModelBase
             return;
         }
 
+        var addedSupplier = Supplier?.Trim();
         BatchNumber = string.Empty;
         Supplier = string.Empty;
         BatchNotes = string.Empty;
         StockLookupText = string.Empty;
-        StatusMessage = $"Added {PurchaseQuantity} {SelectedMedicine.Unit} to {SelectedMedicine.Name}.";
+        PurchasePacks = 1;
+        PurchaseExtraLoose = 0;
+        StatusMessage = $"Added {PurchaseQuantity} {SelectedMedicine.Unit}(s) to {SelectedMedicine.Name}.";
         await LoadAllAsync();
+        if (!string.IsNullOrWhiteSpace(addedSupplier) && !Suppliers.Contains(addedSupplier, StringComparer.OrdinalIgnoreCase))
+            Suppliers.Add(addedSupplier);
     }
 
     private async Task AdjustStockAsync()

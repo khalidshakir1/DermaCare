@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using DermaCare.Avalonia.ViewModels.Billing;
 
 namespace DermaCare.Avalonia.Views.Billing;
 
@@ -20,7 +21,7 @@ public partial class InvoiceView : UserControl
         }
         else if (e.Key == Key.F4)
         {
-            PatientComboBox.Focus();
+            CustomerNameBox.Focus();
             e.Handled = true;
         }
         else if (e.Key == Key.F8)
@@ -32,6 +33,20 @@ public partial class InvoiceView : UserControl
         {
             BillDiscountBox.Focus();
             e.Handled = true;
+        }
+        else if (e.Key == Key.Delete && DataContext is InvoiceViewModel vm && vm.SelectedLineItem is not null && LineItemsGrid.IsKeyboardFocusWithin)
+        {
+            vm.RemoveLineItemCommand.Execute(vm.SelectedLineItem);
+            e.Handled = true;
+        }
+    }
+
+    private void SearchResultsList_OnDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (DataContext is InvoiceViewModel vm && vm.SelectedMedicine is not null)
+        {
+            vm.SelectSearchMedicineCommand.Execute(vm.SelectedMedicine);
+            PosScanBox.Focus();
         }
     }
 }
