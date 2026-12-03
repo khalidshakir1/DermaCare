@@ -21,6 +21,11 @@ public class SettingsViewModel : ViewModelBase
     private ClinicProfile _clinicProfile = new();
     private AppPosSettings _posSettings = new();
     private LicenseInfo _licenseInfo = new();
+    private string _cloudServerUrl = "https://derma.devstackx.com";
+    private string _cloudUsername = string.Empty;
+    private string _cloudPassword = string.Empty;
+    private string _cloudNewPassword = string.Empty;
+    private bool _cloudMustChangePassword;
     private string _newUsername = string.Empty;
     private string _newFullName = string.Empty;
     private string _newPassword = string.Empty;
@@ -99,6 +104,8 @@ public class SettingsViewModel : ViewModelBase
             OnPropertyChanged(nameof(LicenseInfo));
             StatusMessage = "Switched back to Trial Mode (all modules unlocked).";
         });
+        ConnectCloudCommand = new AsyncRelayCommand(ConnectCloudAsync);
+        ChangeCloudPasswordCommand = new AsyncRelayCommand(ChangeCloudPasswordAsync);
         SavePosSettingsCommand = new RelayCommand(() =>
         {
             _posStore.SaveSettings(PosSettings);
@@ -129,6 +136,13 @@ public class SettingsViewModel : ViewModelBase
     public int[] ReceptionistSeatOptions { get; }
     public ICommand ActivateLicenseCommand { get; }
     public ICommand ResetToTrialCommand { get; }
+    public ICommand ConnectCloudCommand { get; }
+    public ICommand ChangeCloudPasswordCommand { get; }
+    public string CloudServerUrl { get => _cloudServerUrl; set => SetProperty(ref _cloudServerUrl, value); }
+    public string CloudUsername { get => _cloudUsername; set => SetProperty(ref _cloudUsername, value); }
+    public string CloudPassword { get => _cloudPassword; set => SetProperty(ref _cloudPassword, value); }
+    public string CloudNewPassword { get => _cloudNewPassword; set => SetProperty(ref _cloudNewPassword, value); }
+    public bool CloudMustChangePassword { get => _cloudMustChangePassword; set => SetProperty(ref _cloudMustChangePassword, value); }
     public System.Collections.Generic.IReadOnlyList<SearchMatchMode> SearchMatchModes { get; }
     public System.Collections.Generic.IReadOnlyList<ReceiptTemplateKind> ReceiptTemplates { get; }
     public string NewUsername { get => _newUsername; set => SetProperty(ref _newUsername, value); }
@@ -382,5 +396,70 @@ public class SettingsViewModel : ViewModelBase
         {
             StatusMessage = $"Backup failed: {ex.Message}";
         }
+    }
+
+    private async Task ConnectCloudAsync()
+    {
+        if (string.IsNullOrWhiteSpace(CloudUsername) || string.IsNullOrWhiteSpace(CloudPassword))
+        {
+            StatusMessage = "Enter Cloud Username and Password provided by DevStackX.";
+            return;
+        }
+
+        var res = await CloudSyncClient.LoginAsync(CloudServerUrl, CloudUsername, CloudPassword);
+        if (!res.Success)
+        {
+            if (res.IsPaused)
+            {
+                LicenseInfo.IsActivated = true;
+                LicenseInfo.EnablePos = false;
+                LicenseInfo.EnableInventory = false;
+                LicenseInfo.EnableAppointments = false;
+                LicenseInfo.EnableReports = false;
+                _posStore.SaveLicenseInfo(LicenseInfo);
+            }
+            StatusMessage = res.ErrorMessage;
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(res.LicenseKey) &&
+            LicenseKeyHelper.TryValidateKey(res.LicenseKey, out int seats, out bool pos, out bool inv, out bool app, out bool rep))
+        {
+            LicenseInfo.IsActivated = true;
+            LicenseInfo.LicenseKey = res.LicenseKey;
+            LicenseInfo.MaxReceptionists = seats;
+            LicenseInfo.EnablePos = pos;
+            LicenseInfo.EnableInventory = inv;
+            LicenseInfo.EnableAppointments = app;
+            LicenseInfo.EnableReports = rep;
+            _posStore.SaveLicenseInfo(LicenseInfo);
+            OnPropertyChanged(nameof(LicenseInfo));
+        }
+
+        CloudMustChangePassword = res.MustChangePassword;
+        StatusMessage = res.MustChangePassword
+            ? "Connected! First login detected — please set your new Cloud password below."
+            : "Connected to DevStackX Cloud! You can now sync reports to mobile.";
+    }
+
+    private async Task ChangeCloudPasswordAsync()
+    {
+        if (string.IsNullOrWhiteSpace(CloudSyncClient.ActiveToken))
+        {
+            StatusMessage = "Connect to Cloud first.";
+            return;
+        }
+
+        var res = await CloudSyncClient.ChangePasswordAsync(CloudServerUrl, CloudSyncClient.ActiveToken, CloudNewPassword);
+        if (!res.Success)
+        {
+            StatusMessage = res.ErrorMessage;
+            return;
+        }
+
+        CloudPassword = CloudNewPassword;
+        CloudNewPassword = string.Empty;
+        CloudMustChangePassword = false;
+        StatusMessage = "Cloud password updated! Account is now secured.";
     }
 }

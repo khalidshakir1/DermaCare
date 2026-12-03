@@ -17,6 +17,7 @@
             <CalendarDatePicker Width="140" SelectedDate="{Binding ToDate}" PlaceholderText="To" Margin="0,0,10,6" />
             <Button Content="Generate" Command="{Binding GenerateCommand}" Margin="0,0,8,6" />
             <Button Classes="primary" Content="Export Full A4 PDF" Command="{Binding ExportFullA4PdfCommand}" Margin="0,0,8,6" />
+            <Button Content="Sync to Mobile / Cloud" Command="{Binding SyncCloudCommand}" Margin="0,0,8,6" />
             <Button Content="Export Summary PDF" Command="{Binding ExportPdfCommand}" Margin="0,0,8,6" />
             <Button Content="Export Excel" Command="{Binding ExportExcelCommand}" Margin="0,0,8,6" />
         </WrapPanel>

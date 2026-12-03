@@ -95,6 +95,7 @@ public class ReportsViewModel : ViewModelBase
         _exportPdfCommand = new AsyncRelayCommand(ExportPdfAsync, () => _summary is not null);
         _exportSupplierPdfCommand = new AsyncRelayCommand(ExportSupplierPdfAsync, () => SupplierReports.Count > 0 || SupplierBatchDetails.Count > 0);
         _exportFullA4PdfCommand = new AsyncRelayCommand(ExportFullA4PdfAsync, () => _summary is not null);
+        SyncCloudCommand = new AsyncRelayCommand(SyncCloudAsync);
 
         _ = LoadReportAsync();
     }
@@ -139,6 +140,7 @@ public class ReportsViewModel : ViewModelBase
     public ICommand ExportPdfCommand => _exportPdfCommand;
     public ICommand ExportSupplierPdfCommand => _exportSupplierPdfCommand;
     public ICommand ExportFullA4PdfCommand => _exportFullA4PdfCommand;
+    public ICommand SyncCloudCommand { get; }
 
     private async Task LoadReportAsync()
     {
@@ -322,5 +324,32 @@ public class ReportsViewModel : ViewModelBase
         {
             StatusMessage = $"Could not export Full A4 PDF: {ex.Message}";
         }
+    }
+
+    private async Task SyncCloudAsync()
+    {
+        if (_summary is null)
+        {
+            StatusMessage = "Generate a report first.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(CloudSyncClient.ActiveToken))
+        {
+            StatusMessage = "Connect to Cloud in Settings -> License & Trial first.";
+            return;
+        }
+
+        var res = await CloudSyncClient.SyncReportsAsync(
+            CloudSyncClient.ActiveServerUrl,
+            CloudSyncClient.ActiveToken,
+            _summary,
+            StockItems.ToList(),
+            ExpiringBatches.ToList(),
+            SupplierReports.ToList(),
+            AuditLogs.ToList());
+
+        StatusMessage = res.Success
+            ? $"Synced all reports to {CloudSyncClient.ActiveServerUrl} (Mobile App & Web)."
+            : res.ErrorMessage;
     }
 }
