@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#00897B" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/assets/devstackx-icon.png" />
+  <title>DermaCare Clinic Owner — Mobile &amp; Web</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #0f172a; }
+    header { background: #00897b; color: #fff; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 10; }
+    .wrap { max-width: 960px; margin: 16px auto; padding: 0 12px; }
+    .card { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.06); margin-bottom: 14px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpi { background: #fff; border-radius: 10px; padding: 12px; border: 1px solid #e2e8f0; }
+    .kpi small { color: #64748b; display: block; font-size: 11px; }
+    .kpi strong { font-size: 20px; color: #00796b; }
+    .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 10px; }
+    .tab { background: #e2e8f0; color: #0f172a; border: 0; padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+    .tab.active { background: #00897b; color: #fff; }
+    input { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; margin-bottom: 10px; }
+    button.pri { background: #00897b; color: #fff; border: 0; padding: 11px 16px; border-radius: 8px; font-weight: 600; width: 100%; cursor: pointer; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #e2e8f0; }
+    footer { text-align: center; padding: 18px; font-size: 11px; color: #475569; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><strong id="hdrTitle">DermaCare Clinic Owner</strong></div>
+    <button id="outBtn" style="display:none;background:#00695c;color:#fff;border:0;padding:6px 10px;border-radius:6px;" onclick="logout()">Sign Out</button>
+  </header>
+
+  <div class="wrap">
+    <!-- Login -->
+    <div class="card" id="loginView" style="max-width:400px;margin:36px auto;">
+      <div style="text-align:center;margin-bottom:14px;">
+        <img src="/assets/devstackx-logo.png" alt="DevStackX" style="height:32px;" />
+        <h3 style="margin:8px 0 2px;">Clinic Owner Sign In</h3>
+        <small style="color:#64748b;">iOS &amp; Android Mobile Portal</small>
+      </div>
+      <input id="ou" placeholder="Username" />
+      <input id="op" type="password" placeholder="Password" />
+      <button class="pri" onclick="ownerLogin()">Sign In</button>
+      <div id="lmsg" style="color:#d32f2f;font-size:13px;margin-top:8px;"></div>
+    </div>
+
+    <!-- Forced First-Login Password Change -->
+    <div class="card" id="pwView" style="display:none;max-width:400px;margin:36px auto;">
+      <h3 style="margin-top:0;">Change Your Password</h3>
+      <p style="font-size:13px;color:#475569;">For security, please replace your initial password before viewing clinic reports.</p>
+      <input id="np1" type="password" placeholder="New Password (min 6 chars)" />
+      <input id="np2" type="password" placeholder="Confirm New Password" />
+      <button class="pri" onclick="changePassword()">Save New Password</button>
+      <div id="pmsg" style="color:#d32f2f;font-size:13px;margin-top:8px;"></div>
+    </div>
+
+    <!-- Reports Dashboard -->
+    <div id="appView" style="display:none;">
+      <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div>
+          <strong id="clinicLabel">Clinic</strong><br />
+          <small id="syncLabel" style="color:#64748b;">Waiting for desktop sync...</small>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="tab active" onclick="loadSummary()">Refresh</button>
+          <button class="tab" onclick="window.print()">Print A4</button>
+        </div>
+      </div>
+
+      <div class="kpis" id="kpis"></div>
+
+      <div class="tabs">
+        <button class="tab active" onclick="showTab('bills', this)">Sales &amp; Bills</button>
+        <button class="tab" onclick="showTab('stock', this)">Stock &amp; Alerts</button>
+        <button class="tab" onclick="showTab('exp', this)">Expiring (15d)</button>
+        <button class="tab" onclick="showTab('sup', this)">Suppliers</button>
+        <button class="tab" onclick="showTab('visits', this)">Patients &amp; Visits</button>
+        <button class="tab" onclick="showTab('logs', this)">Staff &amp; Logs</button>
+      </div>
+
+      <div class="card" style="overflow-x:auto;" id="tabBody"></div>
+    </div>
+  </div>
+
+  <footer>
+    <img src="/assets/devstackx-logo.png" alt="DevStackX" style="height:18px;vertical-align:middle;margin-right:6px;" />
+    Powered By DevStackX • 0318-0474733
+  </footer>
+
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+    let token = localStorage.getItem('dx_owner_token') || '';
+    let dataCache = null;
+    if (token) loadSummary();
+
+    async function ownerLogin() {
+      const r = await fetch('/api/auth/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: ou.value, password: op.value })
+      });
+      const d = await r.json();
+      if (!r.ok) { lmsg.textContent = d.error || 'Login failed.'; return; }
+      token = d.token;
+      localStorage.setItem('dx_owner_token', token);
+      if (d.mustChangePassword) {
+        loginView.style.display = 'none';
+        pwView.style.display = 'block';
+        outBtn.style.display = 'inline-block';
+      } else {
+        loadSummary();
+      }
+    }
+
+    async function changePassword() {
+      if (np1.value.length < 6 || np1.value !== np2.value) { pmsg.textContent = 'Passwords must match and be at least 6 characters.'; return; }
+      const r = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ newPassword: np1.value })
+      });
+      if (!r.ok) { pmsg.textContent = 'Could not update password.'; return; }
+      pwView.style.display = 'none';
+      loadSummary();
+    }
+
+    function logout() { localStorage.removeItem('dx_owner_token'); location.reload(); }
+
+    async function loadSummary() {
+      const r = await fetch('/api/reports/summary', { headers: { Authorization: 'Bearer ' + token } });
+      if (r.status === 401) { logout(); return; }
+      const d = await r.json();
+      if (r.status === 403) {
+        alert(d.error || 'Session paused by DevStackX.');
+        logout();
+        return;
+      }
+      dataCache = d;
+      loginView.style.display = 'none';
+      pwView.style.display = 'none';
+      appView.style.display = 'block';
+      outBtn.style.display = 'inline-block';
+
+      hdrTitle.textContent = d.clinic.clinicName;
+      clinicLabel.textContent = `${d.clinic.clinicName} (${d.clinic.licenseKey})`;
+      syncLabel.textContent = d.updatedAtUtc ? `Last Synced: ${new Date(d.updatedAtUtc).toLocaleString()}` : 'No desktop sync yet.';
+
+      const s = d.snapshot || {};
+      kpis.innerHTML = `
+        <div class="kpi"><small>Total Billed</small><strong>Rs. ${Number(s.totalBilled || 0).toLocaleString()}</strong></div>
+        <div class="kpi"><small>Collected</small><strong>Rs. ${Number(s.totalCollected || 0).toLocaleString()}</strong></div>
+        <div class="kpi"><small>Bills</small><strong>${(s.invoices || []).length}</strong></div>
+        <div class="kpi"><small>Visits (Walk-In / Booked)</small><strong>${s.totalAppointments || 0}</strong></div>
+        <div class="kpi"><small>Stock Items</small><strong>${(s.stockItems || []).length}</strong></div>
+        <div class="kpi"><small>Expiring (15d)</small><strong style="color:#d32f2f">${(s.expiringBatches || []).length}</strong></div>
+      `;
+      renderTab('bills');
+    }
+
+    function showTab(name, btn) {
+      document.querySelectorAll('.tabs .tab').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      renderTab(name);
+    }
+
+    function renderTab(name) {
+      const s = (dataCache && dataCache.snapshot) || {};
+      if (name === 'bills') {
+        const list = s.invoices || [];
+        tabBody.innerHTML = `<table><tr><th>Bill #</th><th>Customer</th><th>Total</th><th>Paid</th><th>Status</th></tr>` +
+          list.map(i => `<tr><td>${i.billNumber}</td><td>${i.customer}</td><td>Rs. ${i.total}</td><td>Rs. ${i.paid}</td><td>${i.status}</td></tr>`).join('') + `</table>`;
+      } else if (name === 'stock') {
+        const list = s.stockItems || [];
+        tabBody.innerHTML = `<table><tr><th>Medicine</th><th>Category</th><th>Stock</th><th>Buy</th><th>Sell</th></tr>` +
+          list.map(m => `<tr><td>${m.name}</td><td>${m.category}</td><td>${m.stock}</td><td>Rs. ${m.buy}</td><td>Rs. ${m.sell}</td></tr>`).join('') + `</table>`;
+      } else if (name === 'exp') {
+        const list = s.expiringBatches || [];
+        tabBody.innerHTML = `<table><tr><th>Medicine</th><th>Batch</th><th>Expiry</th><th>Qty</th></tr>` +
+          list.map(b => `<tr><td>${b.medicine}</td><td>${b.batch}</td><td>${b.expiry}</td><td>${b.qty}</td></tr>`).join('') + `</table>`;
+      } else if (name === 'sup') {
+        const list = s.suppliers || [];
+        tabBody.innerHTML = `<table><tr><th>Supplier</th><th>Batches</th><th>Units</th><th>Cost</th></tr>` +
+          list.map(u => `<tr><td>${u.name}</td><td>${u.batches}</td><td>${u.units}</td><td>Rs. ${u.cost}</td></tr>`).join('') + `</table>`;
+      } else if (name === 'visits') {
+        const list = s.appointments || [];
+        tabBody.innerHTML = `<table><tr><th>Token</th><th>Patient</th><th>Type</th><th>Status</th></tr>` +
+          list.map(a => `<tr><td>${a.token}</td><td>${a.patient}</td><td>${a.type}</td><td>${a.status}</td></tr>`).join('') + `</table>`;
+      } else {
+        const list = s.auditLogs || [];
+        tabBody.innerHTML = `<table><tr><th>Time</th><th>Action</th><th>Table</th><th>Record</th></tr>` +
+          list.map(l => `<tr><td>${l.time}</td><td>${l.action}</td><td>${l.table}</td><td>${l.record}</td></tr>`).join('') + `</table>`;
+      }
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DevStackX Admin Console — DermaCare</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #0f172a; }
+    header { background: #00897b; color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+    .wrap { max-width: 1120px; margin: 24px auto; padding: 0 16px; }
+    .card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,.06); margin-bottom: 20px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+    label { font-size: 12px; font-weight: 600; color: #475569; display: block; margin-bottom: 4px; }
+    input, select { width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
+    button { background: #00897b; color: #fff; border: 0; padding: 9px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    button.warn { background: #d32f2f; }
+    button.ok { background: #1565c0; }
+    button.sec { background: #64748b; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e2e8f0; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .active { background: #dcfce7; color: #166534; }
+    .paused { background: #fee2e2; color: #991b1b; }
+    footer { text-align: center; padding: 20px; color: #475569; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><strong>DevStackX License &amp; Clinic Admin Console</strong></div>
+    <button class="sec" id="logoutBtn" style="display:none" onclick="logout()">Sign Out</button>
+  </header>
+
+  <div class="wrap">
+    <div class="card" id="loginCard" style="max-width:420px;margin:48px auto;">
+      <div style="text-align:center;margin-bottom:16px;">
+        <img src="/assets/devstackx-logo.png" alt="DevStackX" style="height:36px;" />
+        <h3 style="margin:8px 0 4px;">DevStackX SuperAdmin Login</h3>
+        <div style="font-size:12px;color:#64748b;">derma.devstackx.com • 0318-0474733</div>
+      </div>
+      <div style="margin-bottom:10px;"><label>Username</label><input id="au" placeholder="devstackx" /></div>
+      <div style="margin-bottom:14px;"><label>Password</label><input id="ap" type="password" placeholder="Password" /></div>
+      <button style="width:100%" onclick="adminLogin()">Sign In</button>
+      <div id="lerr" style="color:#d32f2f;font-size:13px;margin-top:8px;"></div>
+    </div>
+
+    <div id="dash" style="display:none;">
+      <div class="card">
+        <h3 style="margin-top:0;">Create Client Clinic &amp; Generate License</h3>
+        <div class="grid">
+          <div><label>Clinic Name *</label><input id="cn" placeholder="Client Clinic Name" /></div>
+          <div><label>Phone</label><input id="cp" placeholder="03XX-XXXXXXX" /></div>
+          <div><label>Email</label><input id="ce" placeholder="clinic@example.com" /></div>
+          <div><label>Address</label><input id="ca" placeholder="City / Address" /></div>
+          <div><label>Initial Owner Username *</label><input id="cu" placeholder="e.g. skinclinic" /></div>
+          <div><label>Initial Temp Password *</label><input id="cw" placeholder="Temp password (must change on 1st login)" /></div>
+          <div><label>Receptionist Seats</label><select id="cs"><option value="1">1 Receptionist</option><option value="2">2 Receptionists</option><option value="3">3 Receptionists</option></select></div>
+          <div><label>Mode</label><select id="ct"><option value="0">Licensed (Full Activation)</option><option value="1">14-Day Trial</option></select></div>
+        </div>
+        <div style="margin:12px 0;display:flex;gap:16px;flex-wrap:wrap;font-size:13px;">
+          <label><input type="checkbox" id="mp" checked style="width:auto" /> POS &amp; Billing</label>
+          <label><input type="checkbox" id="mi" checked style="width:auto" /> Inventory &amp; Stock</label>
+          <label><input type="checkbox" id="ma" checked style="width:auto" /> Appointments &amp; Tokens</label>
+          <label><input type="checkbox" id="mr" checked style="width:auto" /> Reports</label>
+        </div>
+        <button onclick="createClinic()">Create Clinic &amp; Issue License Key</button>
+        <div id="cerr" style="color:#00796b;font-weight:600;margin-top:8px;"></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h3 style="margin:0;">Registered Clinics &amp; License Control</h3>
+          <button onclick="loadClinics()">Refresh</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Clinic</th><th>Owner User</th><th>License Key</th><th>Seats</th><th>Modules</th><th>Status</th><th>Last Sync</th><th>Action</th></tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <img src="/assets/devstackx-logo.png" alt="DevStackX" style="height:20px;vertical-align:middle;margin-right:8px;" />
+    Powered By DevStackX • 0318-0474733
+  </footer>
+
+  <script>
+    let token = localStorage.getItem('dx_admin_token') || '';
+    if (token) showDash();
+
+    async function adminLogin() {
+      const r = await fetch('/api/admin/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: au.value, password: ap.value })
+      });
+      if (!r.ok) { lerr.textContent = 'Invalid credentials.'; return; }
+      const d = await r.json();
+      token = d.token;
+      localStorage.setItem('dx_admin_token', token);
+      showDash();
+    }
+
+    function logout() {
+      localStorage.removeItem('dx_admin_token');
+      token = '';
+      location.reload();
+    }
+
+    function showDash() {
+      loginCard.style.display = 'none';
+      dash.style.display = 'block';
+      logoutBtn.style.display = 'inline-block';
+      loadClinics();
+    }
+
+    async function loadClinics() {
+      const r = await fetch('/api/admin/clinics', { headers: { Authorization: 'Bearer ' + token } });
+      if (r.status === 401) { logout(); return; }
+      const list = await r.json();
+      rows.innerHTML = list.map(c => `
+        <tr>
+          <td><strong>${c.clinicName}</strong><br><small>${c.phone}</small></td>
+          <td>${c.ownerUsername}<br><small>${c.mustChangePassword ? 'Temp Pass (Not Changed)' : 'Password Set'}</small></td>
+          <td><code>${c.licenseKey}</code><br><small>${c.isTrial ? 'TRIAL' : 'LICENSED'}</small></td>
+          <td>${c.maxReceptionists}</td>
+          <td>${[c.enablePos?'POS':'', c.enableInventory?'INV':'', c.enableAppointments?'APPT':'', c.enableReports?'REP':''].filter(Boolean).join(', ')}</td>
+          <td><span class="badge ${c.isPaused ? 'paused' : 'active'}">${c.isPaused ? 'PAUSED' : 'ACTIVE'}</span></td>
+          <td>${c.lastSyncUtc ? new Date(c.lastSyncUtc).toLocaleString() : 'Never'}</td>
+          <td><button class="${c.isPaused ? 'ok' : 'warn'}" onclick="togglePause(${c.clinicId})">${c.isPaused ? 'Resume' : 'Pause'}</button></td>
+        </tr>
+      `).join('');
+    }
+
+    async function createClinic() {
+      const r = await fetch('/api/admin/clinics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({
+          clinicName: cn.value, address: ca.value, phone: cp.value, email: ce.value,
+          ownerUsername: cu.value, tempPassword: cw.value,
+          maxReceptionists: parseInt(cs.value), isTrial: ct.value === '1',
+          enablePos: mp.checked, enableInventory: mi.checked, enableAppointments: ma.checked, enableReports: mr.checked
+        })
+      });
+      const d = await r.json();
+      if (!r.ok) { cerr.textContent = d.error || 'Error creating clinic'; return; }
+      cerr.textContent = `Created! License Key: ${d.licenseKey}`;
+      cn.value = cp.value = ce.value = ca.value = cu.value = cw.value = '';
+      loadClinics();
+    }
+
+    async function togglePause(id) {
+      await fetch(`/api/admin/clinics/${id}/toggle-pause`, { method: 'POST', headers: { Authorization: 'Bearer ' + token } });
+      loadClinics();
+    }
+  </script>
+</body>
+</html>
