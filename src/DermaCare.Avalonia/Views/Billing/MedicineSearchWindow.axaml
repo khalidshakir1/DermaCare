@@ -1,0 +1,54 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DermaCare.Avalonia.ViewModels.Billing"
+        x:Class="DermaCare.Avalonia.Views.Billing.MedicineSearchWindow"
+        Title="Medicine Search &amp; Stock Details"
+        Width="980" Height="560"
+        WindowStartupLocation="CenterOwner">
+
+    <Grid Margin="16" RowDefinitions="Auto,*,Auto">
+        <Grid Grid.Row="0" ColumnDefinitions="*,12,110,12,Auto" Margin="0,0,0,12">
+            <StackPanel Grid.Column="0" Spacing="3">
+                <TextBlock Text="Search Medicine / Generic / Batch / Category (Up/Down + Enter to Add)" FontSize="11" Opacity="0.7" />
+                <TextBox x:Name="FilterBox" PlaceholderText="Type keyword to filter..." TextChanged="FilterBox_OnTextChanged" KeyDown="FilterBox_OnKeyDown" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="3">
+                <TextBlock Text="Quantity" FontSize="11" Opacity="0.7" />
+                <TextBox x:Name="QtyBox" Text="1" />
+            </StackPanel>
+            <Button Grid.Column="4" Classes="primary" Content="Add Selected (Enter)" Click="AddSelected_OnClick" VerticalAlignment="Bottom" />
+        </Grid>
+
+        <DataGrid x:Name="ResultsGrid"
+                  Grid.Row="1"
+                  AutoGenerateColumns="False"
+                  IsReadOnly="True"
+                  CanUserResizeColumns="True"
+                  HorizontalScrollBarVisibility="Auto"
+                  SelectionMode="Single"
+                  DoubleTapped="ResultsGrid_OnDoubleTapped"
+                  KeyDown="ResultsGrid_OnKeyDown">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Medicine Name" Binding="{Binding Name}" MinWidth="180" Width="*" x:DataType="vm:MedicineSearchDetailRow" />
+                <DataGridTextColumn Header="Generic / Formula" Binding="{Binding GenericName}" MinWidth="140" Width="Auto" x:DataType="vm:MedicineSearchDetailRow" />
+                <DataGridTextColumn Header="Category" Binding="{Binding Category}" MinWidth="90" Width="Auto" x:DataType="vm:MedicineSearchDetailRow" />
+                <DataGridTextColumn Header="Company" Binding="{Binding Company}" MinWidth="110" Width="Auto" x:DataType="vm:MedicineSearchDetailRow" />
+                <DataGridTextColumn Header="Pack" Binding="{Binding PackSize}" MinWidth="65" Width="Auto" x:DataType="vm:MedicineSearchDetailRow" />
+                <DataGridTextColumn Header="Batch #" Binding="{Binding BatchNumber}" MinWidth="95" Width="Auto" x:DataType="vm:MedicineSearchDetailRow" />
+                <DataGridTextColumn Header="Expiry" Binding="{Binding ExpiryText}" MinWidth="95" Width="Auto" x:DataType="vm:MedicineSearchDetailRow" />
+                <DataGridTextColumn Header="Stock" Binding="{Binding CurrentStock}" MinWidth="75" Width="Auto" x:DataType="vm:MedicineSearchDetailRow" />
+                <DataGridTextColumn Header="Retail (Rs.)" Binding="{Binding SellingPrice, StringFormat='Rs. {0:N0}'}" MinWidth="95" Width="Auto" x:DataType="vm:MedicineSearchDetailRow" />
+                <DataGridTextColumn Header="Rack" Binding="{Binding RackLocation}" MinWidth="75" Width="Auto" x:DataType="vm:MedicineSearchDetailRow" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <DockPanel Grid.Row="2" Margin="0,12,0,0">
+            <Button DockPanel.Dock="Right" Content="Close (Esc)" Click="Close_OnClick" />
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,16,0">
+                <Image Source="avares://DermaCare.Avalonia/Assets/devstackx-logo.png" Height="15" Stretch="Uniform" />
+                <TextBlock Text="Powered By DevStackX  •  0318-0474733" FontSize="11" Opacity="0.75" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock x:Name="CountLabel" VerticalAlignment="Center" Opacity="0.75" />
+        </DockPanel>
+    </Grid>
+</Window>

@@ -61,22 +61,41 @@
                 </Grid>
             </TabItem>
 
-            <TabItem Header="Doctor Approvals">
-                <Grid Margin="16" RowDefinitions="Auto,*">
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
-                        <Button Classes="primary" Content="Approve Selected Doctor" Command="{Binding ApproveDoctorCommand}" />
-                        <Button Content="Reject Selected" Command="{Binding RejectDoctorCommand}" />
+            <TabItem Header="License &amp; Trial">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16" MaxWidth="560" Spacing="12">
+                        <Border Background="#1500897B" CornerRadius="8" Padding="14">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Software Licensing &amp; Trial Activation" FontSize="15" FontWeight="SemiBold" Foreground="#00695C" />
+                                <TextBlock Text="{Binding LicenseInfo.StatusBadge}" FontWeight="Bold" Foreground="#0D47A1" />
+                                <TextBlock Text="In Trial mode all features work. After activation, only selected modules and receptionist seat limit (1, 2, or 3) are enabled." FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="License Key *" FontSize="11" Opacity="0.7" />
+                            <TextBox Text="{Binding LicenseInfo.LicenseKey}" PlaceholderText="Enter DevStackX license key (e.g. DX1-2R-PIAR-...)" />
+                        </StackPanel>
+
+                        <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="12">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Active License Entitlements (Auto-Decoded from Key)" FontSize="12" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding LicenseInfo.MaxReceptionists, StringFormat='Receptionist Seats Allowed: {0}'}" FontSize="12" />
+                                <WrapPanel>
+                                    <CheckBox Content="POS &amp; Billing" IsChecked="{Binding LicenseInfo.EnablePos}" IsEnabled="False" Margin="0,0,16,4" />
+                                    <CheckBox Content="Inventory &amp; Stock" IsChecked="{Binding LicenseInfo.EnableInventory}" IsEnabled="False" Margin="0,0,16,4" />
+                                    <CheckBox Content="Appointments &amp; Tokens" IsChecked="{Binding LicenseInfo.EnableAppointments}" IsEnabled="False" Margin="0,0,16,4" />
+                                    <CheckBox Content="Reports" IsChecked="{Binding LicenseInfo.EnableReports}" IsEnabled="False" Margin="0,0,0,4" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button Classes="primary" Content="Activate License" Command="{Binding ActivateLicenseCommand}" />
+                            <Button Content="Reset to Trial Mode" Command="{Binding ResetToTrialCommand}" />
+                        </StackPanel>
                     </StackPanel>
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding PendingDoctors}" SelectedItem="{Binding SelectedPendingDoctor}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Full Name" Binding="{Binding FullName}" MinWidth="180" Width="Auto" x:DataType="models:User" />
-                            <DataGridTextColumn Header="Username" Binding="{Binding Username}" MinWidth="135" Width="Auto" x:DataType="models:User" />
-                            <DataGridTextColumn Header="PMDC #" Binding="{Binding DoctorProfile.PMDCNumber}" MinWidth="125" Width="Auto" x:DataType="models:User" />
-                            <DataGridTextColumn Header="Specialization" Binding="{Binding DoctorProfile.Specialization}" MinWidth="150" Width="Auto" x:DataType="models:User" />
-                            <DataGridTextColumn Header="Phone" Binding="{Binding DoctorProfile.Phone}" MinWidth="130" Width="*" x:DataType="models:User" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </Grid>
+                </ScrollViewer>
             </TabItem>
 
             <TabItem Header="Fee Schedule &amp; Services">

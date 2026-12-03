@@ -1,5 +1,7 @@
+using System;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using DermaCare.Avalonia.ViewModels.Billing;
 
 namespace DermaCare.Avalonia.Views.Billing;
@@ -48,5 +50,48 @@ public partial class InvoiceView : UserControl
             vm.SelectSearchMedicineCommand.Execute(vm.SelectedMedicine);
             PosScanBox.Focus();
         }
+    }
+
+    private async void PosScanBox_OnKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && DataContext is InvoiceViewModel vm)
+        {
+            e.Handled = true;
+            await OpenMedicineSearchModalAsync(vm, vm.PosScanText);
+        }
+    }
+
+    private async void OpenMedicineSearch_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is InvoiceViewModel vm)
+            await OpenMedicineSearchModalAsync(vm, vm.PosScanText);
+    }
+
+    private async System.Threading.Tasks.Task OpenMedicineSearchModalAsync(InvoiceViewModel vm, string? initialFilter)
+    {
+        var owner = TopLevel.GetTopLevel(this) as Window;
+        if (owner is null) return;
+
+        var rows = await vm.BuildMedicineSearchRowsAsync(initialFilter);
+        var dlg = new MedicineSearchWindow(rows, initialFilter);
+        await dlg.ShowDialog(owner);
+
+        if (dlg.SelectedRow is not null)
+        {
+            vm.MedicineQuantity = dlg.SelectedQuantity;
+            vm.SelectSearchMedicineCommand.Execute(dlg.SelectedRow.Medicine);
+            PosScanBox.Focus();
+        }
+    }
+
+    private async void OpenSaleHistory_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not InvoiceViewModel vm) return;
+        var owner = TopLevel.GetTopLevel(this) as Window;
+        if (owner is null) return;
+
+        await vm.RefreshBillsAsync();
+        var dlg = new SaleHistoryWindow(vm);
+        await dlg.ShowDialog(owner);
     }
 }

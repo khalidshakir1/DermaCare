@@ -122,6 +122,37 @@ public class SaleReturnLine
     public decimal RefundAmount => ReturnQuantity * UnitPrice;
 }
 
+public class SupplierInfo
+{
+    public int SupplierId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Phone { get; set; } = string.Empty;
+    public string Company { get; set; } = string.Empty;
+    public string Address { get; set; } = string.Empty;
+    public string Notes { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class LicenseInfo
+{
+    public bool IsActivated { get; set; }
+    public string LicenseKey { get; set; } = string.Empty;
+    public DateTime TrialStartUtc { get; set; } = DateTime.UtcNow;
+    public int TrialDays { get; set; } = 14;
+    public int MaxReceptionists { get; set; } = 3;
+    public bool EnablePos { get; set; } = true;
+    public bool EnableInventory { get; set; } = true;
+    public bool EnableAppointments { get; set; } = true;
+    public bool EnableReports { get; set; } = true;
+    public bool IsClinicSetupComplete { get; set; }
+
+    public int TrialDaysRemaining => Math.Max(0, TrialDays - (int)(DateTime.UtcNow - TrialStartUtc).TotalDays);
+    public bool IsTrialExpired => !IsActivated && TrialDaysRemaining <= 0;
+    public string StatusBadge => IsActivated
+        ? $"LICENSED ({MaxReceptionists} Receptionist{(MaxReceptionists == 1 ? "" : "s")})"
+        : $"TRIAL ({TrialDaysRemaining}d left)";
+}
+
 public class PharmacyPosStore
 {
     private readonly string _connectionString;
@@ -237,6 +268,32 @@ public class PharmacyPosStore
             );
 
             INSERT OR IGNORE INTO AppPosSettings (Id) VALUES (1);
+
+            CREATE TABLE IF NOT EXISTS Suppliers (
+                SupplierId INTEGER PRIMARY KEY AUTOINCREMENT,
+                Name TEXT NOT NULL UNIQUE,
+                Phone TEXT NOT NULL DEFAULT '',
+                Company TEXT NOT NULL DEFAULT '',
+                Address TEXT NOT NULL DEFAULT '',
+                Notes TEXT NOT NULL DEFAULT '',
+                CreatedAt TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS LicenseConfig (
+                Id INTEGER PRIMARY KEY CHECK (Id = 1),
+                IsActivated INTEGER NOT NULL DEFAULT 0,
+                LicenseKey TEXT NOT NULL DEFAULT '',
+                TrialStartUtc TEXT NOT NULL,
+                TrialDays INTEGER NOT NULL DEFAULT 14,
+                MaxReceptionists INTEGER NOT NULL DEFAULT 3,
+                EnablePos INTEGER NOT NULL DEFAULT 1,
+                EnableInventory INTEGER NOT NULL DEFAULT 1,
+                EnableAppointments INTEGER NOT NULL DEFAULT 1,
+                EnableReports INTEGER NOT NULL DEFAULT 1,
+                IsClinicSetupComplete INTEGER NOT NULL DEFAULT 0
+            );
+
+            INSERT OR IGNORE INTO LicenseConfig (Id, TrialStartUtc) VALUES (1, datetime('now'));
             """;
         cmd.ExecuteNonQuery();
     }
@@ -784,5 +841,130 @@ public class PharmacyPosStore
 
         tx.Commit();
         return new ServiceResult<string>(true, returnNo);
+    }
+
+    public List<SupplierInfo> GetSuppliers()
+    {
+        var list = new List<SupplierInfo>();
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT SupplierId, Name, Phone, Company, Address, Notes, CreatedAt FROM Suppliers ORDER BY Name";
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            list.Add(new SupplierInfo
+            {
+                SupplierId = r.GetInt32(0),
+                Name = r.GetString(1),
+                Phone = r.GetString(2),
+                Company = r.GetString(3),
+                Address = r.GetString(4),
+                Notes = r.GetString(5),
+                CreatedAt = DateTime.TryParse(r.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dt) ? dt : DateTime.UtcNow
+            });
+        }
+        return list;
+    }
+
+    public bool SupplierExists(string name, int excludeSupplierId = 0)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(1) FROM Suppliers WHERE LOWER(Name) = LOWER($name) AND SupplierId != $eid";
+        cmd.Parameters.AddWithValue("$name", name.Trim());
+        cmd.Parameters.AddWithValue("$eid", excludeSupplierId);
+        return Convert.ToInt32(cmd.ExecuteScalar()) > 0;
+    }
+
+    public void SaveSupplier(SupplierInfo supplier)
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        if (supplier.SupplierId > 0)
+        {
+            cmd.CommandText = "UPDATE Suppliers SET Name=$n, Phone=$p, Company=$c, Address=$a, Notes=$no WHERE SupplierId=$id";
+            cmd.Parameters.AddWithValue("$id", supplier.SupplierId);
+        }
+        else
+        {
+            cmd.CommandText = """
+                INSERT INTO Suppliers (Name, Phone, Company, Address, Notes, CreatedAt)
+                VALUES ($n, $p, $c, $a, $no, $dt)
+                ON CONFLICT(Name) DO UPDATE SET Phone=$p, Company=$c, Address=$a, Notes=$no
+                """;
+            cmd.Parameters.AddWithValue("$dt", DateTime.UtcNow.ToString("O"));
+        }
+        cmd.Parameters.AddWithValue("$n", supplier.Name.Trim());
+        cmd.Parameters.AddWithValue("$p", supplier.Phone?.Trim() ?? string.Empty);
+        cmd.Parameters.AddWithValue("$c", supplier.Company?.Trim() ?? string.Empty);
+        cmd.Parameters.AddWithValue("$a", supplier.Address?.Trim() ?? string.Empty);
+        cmd.Parameters.AddWithValue("$no", supplier.Notes?.Trim() ?? string.Empty);
+        cmd.ExecuteNonQuery();
+    }
+
+    public void DeleteSupplier(int supplierId)
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "DELETE FROM Suppliers WHERE SupplierId = $id";
+        cmd.Parameters.AddWithValue("$id", supplierId);
+        cmd.ExecuteNonQuery();
+    }
+
+    public LicenseInfo GetLicenseInfo()
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT IsActivated, LicenseKey, TrialStartUtc, TrialDays, MaxReceptionists, EnablePos, EnableInventory, EnableAppointments, EnableReports, IsClinicSetupComplete FROM LicenseConfig WHERE Id = 1";
+        using var r = cmd.ExecuteReader();
+        if (!r.Read()) return new LicenseInfo();
+
+        return new LicenseInfo
+        {
+            IsActivated = r.GetInt32(0) == 1,
+            LicenseKey = r.GetString(1),
+            TrialStartUtc = DateTime.TryParse(r.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dt) ? dt : DateTime.UtcNow,
+            TrialDays = r.GetInt32(3),
+            MaxReceptionists = Math.Clamp(r.GetInt32(4), 1, 3),
+            EnablePos = r.GetInt32(5) == 1,
+            EnableInventory = r.GetInt32(6) == 1,
+            EnableAppointments = r.GetInt32(7) == 1,
+            EnableReports = r.GetInt32(8) == 1,
+            IsClinicSetupComplete = r.GetInt32(9) == 1
+        };
+    }
+
+    public void SaveLicenseInfo(LicenseInfo info)
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE LicenseConfig SET
+                IsActivated = $act,
+                LicenseKey = $key,
+                MaxReceptionists = $rec,
+                EnablePos = $pos,
+                EnableInventory = $inv,
+                EnableAppointments = $app,
+                EnableReports = $rep,
+                IsClinicSetupComplete = $setup
+            WHERE Id = 1
+            """;
+        cmd.Parameters.AddWithValue("$act", info.IsActivated ? 1 : 0);
+        cmd.Parameters.AddWithValue("$key", info.LicenseKey?.Trim() ?? string.Empty);
+        cmd.Parameters.AddWithValue("$rec", Math.Clamp(info.MaxReceptionists, 1, 3));
+        cmd.Parameters.AddWithValue("$pos", info.EnablePos ? 1 : 0);
+        cmd.Parameters.AddWithValue("$inv", info.EnableInventory ? 1 : 0);
+        cmd.Parameters.AddWithValue("$app", info.EnableAppointments ? 1 : 0);
+        cmd.Parameters.AddWithValue("$rep", info.EnableReports ? 1 : 0);
+        cmd.Parameters.AddWithValue("$setup", info.IsClinicSetupComplete ? 1 : 0);
+        cmd.ExecuteNonQuery();
     }
 }

@@ -145,6 +145,7 @@ public class InventoryViewModel : ViewModelBase
         FilteredStockMedicines = new ObservableCollection<Medicine>();
         StockSearchSuggestions = new ObservableCollection<Medicine>();
         Suppliers = new ObservableCollection<string>();
+        SupplierRecords = new ObservableCollection<SupplierInfo>();
         ExpiringBatches = new ObservableCollection<MedicineBatch>();
         Transactions = new ObservableCollection<StockTransaction>();
         BulkRows = new ObservableCollection<BulkProductRow>();
@@ -167,6 +168,9 @@ public class InventoryViewModel : ViewModelBase
         LoadSelectedMedicineForEditCommand = new RelayCommand(LoadSelectedMedicineForEdit, () => SelectedMedicine is not null);
         SelectStockSuggestionCommand = new RelayCommand<Medicine>(SelectStockSuggestion);
         DismissStockDropdownCommand = new RelayCommand(() => ShowStockSearchDropdown = false);
+        SaveSupplierCommand = new RelayCommand(SaveSupplierRecord);
+        ClearSupplierFormCommand = new RelayCommand(ClearSupplierForm);
+        DeleteSupplierCommand = new RelayCommand(DeleteSelectedSupplier, () => SelectedSupplierInfo is not null);
         _updateMedicineCommand = new AsyncRelayCommand(UpdateMedicineAsync, () => SelectedMedicine is not null);
         _addStockCommand = new AsyncRelayCommand(AddStockAsync, () => SelectedMedicine is not null);
         _adjustStockCommand = new AsyncRelayCommand(AdjustStockAsync, () => SelectedMedicine is not null);
@@ -513,9 +517,22 @@ public class InventoryViewModel : ViewModelBase
             LowStockCount = Medicines.Count(m => m.CurrentStock <= m.MinStockLevel);
             TotalStockValue = Medicines.Sum(m => m.CurrentStock * m.PurchasePrice);
 
+            var registeredSuppliers = _posStore.GetSuppliers();
+            SupplierRecords.Clear();
+            var sq = SupplierSearchQuery?.Trim() ?? string.Empty;
+            foreach (var sup in registeredSuppliers.Where(s =>
+                string.IsNullOrWhiteSpace(sq) ||
+                s.Name.Contains(sq, StringComparison.OrdinalIgnoreCase) ||
+                s.Company.Contains(sq, StringComparison.OrdinalIgnoreCase) ||
+                s.Phone.Contains(sq, StringComparison.OrdinalIgnoreCase)))
+            {
+                SupplierRecords.Add(sup);
+            }
+
             var distinctSuppliers = Medicines
                 .Select(m => m.Company?.Trim())
                 .Concat(ExpiringBatches.Select(b => b.Supplier?.Trim()))
+                .Concat(registeredSuppliers.Select(s => s.Name.Trim()))
                 .Where(s => !string.IsNullOrWhiteSpace(s))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(s => s)
@@ -1023,6 +1040,10 @@ public class InventoryViewModel : ViewModelBase
         }
 
         var addedSupplier = Supplier?.Trim();
+        if (!string.IsNullOrWhiteSpace(addedSupplier) && !_posStore.SupplierExists(addedSupplier))
+        {
+            _posStore.SaveSupplier(new SupplierInfo { Name = addedSupplier });
+        }
         BatchNumber = string.Empty;
         Supplier = string.Empty;
         BatchNotes = string.Empty;
@@ -1056,5 +1077,121 @@ public class InventoryViewModel : ViewModelBase
         AdjustNotes = string.Empty;
         StatusMessage = $"Recorded {AdjustType} ({AdjustQuantity}) for {SelectedMedicine.Name}.";
         await LoadAllAsync();
+    }
+
+    // Supplier Management Properties & Methods
+    public ObservableCollection<SupplierInfo> SupplierRecords { get; }
+    public IRelayCommand SaveSupplierCommand { get; }
+    public IRelayCommand ClearSupplierFormCommand { get; }
+    public IRelayCommand DeleteSupplierCommand { get; }
+
+    private SupplierInfo? _selectedSupplierInfo;
+    private string _supplierName = string.Empty;
+    private string _supplierPhone = string.Empty;
+    private string _supplierCompany = string.Empty;
+    private string _supplierAddress = string.Empty;
+    private string _supplierNotes = string.Empty;
+    private string _supplierSearchQuery = string.Empty;
+
+    public SupplierInfo? SelectedSupplierInfo
+    {
+        get => _selectedSupplierInfo;
+        set
+        {
+            if (SetProperty(ref _selectedSupplierInfo, value))
+            {
+                DeleteSupplierCommand.NotifyCanExecuteChanged();
+                if (value is not null)
+                {
+                    SupplierName = value.Name;
+                    SupplierPhone = value.Phone;
+                    SupplierCompany = value.Company;
+                    SupplierAddress = value.Address;
+                    SupplierNotes = value.Notes;
+                }
+            }
+        }
+    }
+
+    public string SupplierName
+    {
+        get => _supplierName;
+        set
+        {
+            if (SetProperty(ref _supplierName, value))
+                OnPropertyChanged(nameof(SupplierExistsMessage));
+        }
+    }
+    public string SupplierPhone { get => _supplierPhone; set => SetProperty(ref _supplierPhone, value); }
+    public string SupplierCompany { get => _supplierCompany; set => SetProperty(ref _supplierCompany, value); }
+    public string SupplierAddress { get => _supplierAddress; set => SetProperty(ref _supplierAddress, value); }
+    public string SupplierNotes { get => _supplierNotes; set => SetProperty(ref _supplierNotes, value); }
+
+    public string SupplierSearchQuery
+    {
+        get => _supplierSearchQuery;
+        set
+        {
+            if (SetProperty(ref _supplierSearchQuery, value))
+                _ = LoadMedicinesInternalAsync();
+        }
+    }
+
+    public string SupplierExistsMessage
+    {
+        get
+        {
+            var n = SupplierName?.Trim();
+            if (string.IsNullOrWhiteSpace(n)) return string.Empty;
+            var excludeId = SelectedSupplierInfo?.SupplierId ?? 0;
+            return _posStore.SupplierExists(n, excludeId)
+                ? $"Supplier '{n}' is already registered!"
+                : $"New supplier '{n}' (ready to save).";
+        }
+    }
+
+    private void ClearSupplierForm()
+    {
+        SelectedSupplierInfo = null;
+        SupplierName = string.Empty;
+        SupplierPhone = string.Empty;
+        SupplierCompany = string.Empty;
+        SupplierAddress = string.Empty;
+        SupplierNotes = string.Empty;
+        OnPropertyChanged(nameof(SupplierExistsMessage));
+    }
+
+    private void SaveSupplierRecord()
+    {
+        var name = SupplierName?.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            StatusMessage = "Supplier name is required.";
+            return;
+        }
+
+        var sup = new SupplierInfo
+        {
+            SupplierId = SelectedSupplierInfo?.SupplierId ?? 0,
+            Name = name,
+            Phone = SupplierPhone,
+            Company = SupplierCompany,
+            Address = SupplierAddress,
+            Notes = SupplierNotes
+        };
+        _posStore.SaveSupplier(sup);
+        StatusMessage = SelectedSupplierInfo is null ? $"Added supplier '{name}'." : $"Updated supplier '{name}'.";
+        ClearSupplierForm();
+        _ = LoadMedicinesInternalAsync();
+    }
+
+    private void DeleteSelectedSupplier()
+    {
+        if (SelectedSupplierInfo is null) return;
+        var name = SelectedSupplierInfo.Name;
+        _posStore.DeleteSupplier(SelectedSupplierInfo.SupplierId);
+        ClearSupplierForm();
+        StatusMessage = $"Deleted supplier '{name}'.";
+        _ = LoadMedicinesInternalAsync();
     }
 }

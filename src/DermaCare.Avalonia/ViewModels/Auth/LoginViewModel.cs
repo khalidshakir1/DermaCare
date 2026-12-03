@@ -12,6 +12,7 @@ public class LoginViewModel : ViewModelBase
 {
     private readonly IAuthService _authService;
     private readonly INavigationService _navigationService;
+    private readonly PharmacyPosStore _posStore;
 
     private bool _isRegisterMode;
     private string _username = string.Empty;
@@ -28,10 +29,11 @@ public class LoginViewModel : ViewModelBase
     private readonly AsyncRelayCommand _loginCommand;
     private readonly AsyncRelayCommand _registerDoctorCommand;
 
-    public LoginViewModel(IAuthService authService, INavigationService navigationService)
+    public LoginViewModel(IAuthService authService, INavigationService navigationService, PharmacyPosStore posStore)
     {
         _authService = authService;
         _navigationService = navigationService;
+        _posStore = posStore;
 
         _loginCommand = new AsyncRelayCommand(LoginAsync, () => !IsBusy);
         _registerDoctorCommand = new AsyncRelayCommand(RegisterDoctorAsync, () => !IsBusy);
@@ -55,6 +57,7 @@ public class LoginViewModel : ViewModelBase
     }
 
     public bool IsLoginMode => !IsRegisterMode;
+    public string LicenseStatusText => _posStore.GetLicenseInfo().StatusBadge;
 
     public string Username
     {

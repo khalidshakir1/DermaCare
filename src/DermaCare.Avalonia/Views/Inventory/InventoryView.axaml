@@ -320,7 +320,66 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- Tab 7: Dispense / Return / Adjust -->
+            <!-- Tab 4: Suppliers Management -->
+            <TabItem Header="Suppliers" IsVisible="{Binding CanEditInventory}">
+                <Grid Margin="12" ColumnDefinitions="360,16,*">
+                    <Border Grid.Column="0" Classes="card" Padding="16" VerticalAlignment="Top">
+                        <StackPanel Spacing="10">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Clear" Command="{Binding ClearSupplierFormCommand}" />
+                                <TextBlock Text="Add / Edit Supplier" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Supplier Name *" FontSize="11" Opacity="0.7" />
+                                <TextBox Text="{Binding SupplierName}" PlaceholderText="Enter supplier name" />
+                                <TextBlock Text="{Binding SupplierExistsMessage}" FontSize="11" FontWeight="SemiBold" Foreground="#00796B" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Company / Distributor" FontSize="11" Opacity="0.7" />
+                                <TextBox Text="{Binding SupplierCompany}" PlaceholderText="Company name" />
+                            </StackPanel>
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Phone / Contact" FontSize="11" Opacity="0.7" />
+                                <TextBox Text="{Binding SupplierPhone}" PlaceholderText="Phone number" />
+                            </StackPanel>
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Address" FontSize="11" Opacity="0.7" />
+                                <TextBox Text="{Binding SupplierAddress}" PlaceholderText="Office / warehouse address" />
+                            </StackPanel>
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Notes" FontSize="11" Opacity="0.7" />
+                                <TextBox Text="{Binding SupplierNotes}" PlaceholderText="Optional notes" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Classes="primary" Content="Save Supplier" Command="{Binding SaveSupplierCommand}" />
+                                <Button Content="Delete" Command="{Binding DeleteSupplierCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Grid Grid.Column="2" RowDefinitions="Auto,*">
+                        <TextBox Grid.Row="0" Text="{Binding SupplierSearchQuery}" PlaceholderText="Search registered suppliers by name, company, or phone..." Margin="0,0,0,10" />
+                        <DataGrid Grid.Row="1"
+                                  ItemsSource="{Binding SupplierRecords}"
+                                  SelectedItem="{Binding SelectedSupplierInfo}"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
+                                  CanUserResizeColumns="True"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  SelectionMode="Single">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Supplier Name" Binding="{Binding Name}" MinWidth="160" Width="*" x:DataType="helpers:SupplierInfo" />
+                                <DataGridTextColumn Header="Company" Binding="{Binding Company}" MinWidth="140" Width="Auto" x:DataType="helpers:SupplierInfo" />
+                                <DataGridTextColumn Header="Phone" Binding="{Binding Phone}" MinWidth="120" Width="Auto" x:DataType="helpers:SupplierInfo" />
+                                <DataGridTextColumn Header="Address" Binding="{Binding Address}" MinWidth="160" Width="Auto" x:DataType="helpers:SupplierInfo" />
+                                <DataGridTextColumn Header="Notes" Binding="{Binding Notes}" MinWidth="120" Width="Auto" x:DataType="helpers:SupplierInfo" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 5: Dispense / Return / Adjust -->
             <TabItem Header="Dispense / Return / Adjust" IsVisible="{Binding CanEditInventory}">
                 <Border Classes="card" Margin="16" Padding="20" MaxWidth="620" VerticalAlignment="Top">
                     <StackPanel Spacing="10">

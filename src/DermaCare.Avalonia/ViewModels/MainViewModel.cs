@@ -24,6 +24,7 @@ public class MainViewModel : ViewModelBase
     private readonly INavigationService _navigationService;
     private readonly ICurrentSession _session;
     private readonly IAuthService _authService;
+    private readonly PharmacyPosStore _posStore;
     private string _pageTitle = "Sign In";
     private bool _isDarkTheme;
     private string? _toastMessage;
@@ -31,11 +32,13 @@ public class MainViewModel : ViewModelBase
     public MainViewModel(
         INavigationService navigationService,
         ICurrentSession session,
-        IAuthService authService)
+        IAuthService authService,
+        PharmacyPosStore posStore)
     {
         _navigationService = navigationService;
         _session = session;
         _authService = authService;
+        _posStore = posStore;
 
         _navigationService.CurrentViewChanged += () => OnPropertyChanged(nameof(CurrentView));
         _session.SessionChanged += OnSessionChanged;
@@ -132,12 +135,13 @@ public class MainViewModel : ViewModelBase
     public bool IsAdmin => _session.IsAdmin;
     public bool IsDoctor => _session.IsDoctor;
     public bool IsReceptionist => _session.IsReceptionist;
+    private LicenseInfo ActiveLicense => _posStore.GetLicenseInfo();
     public bool CanAccessDoctors => _session.IsAdmin;
-    public bool CanAccessReports => _session.IsAdmin;
-    public bool CanAccessSaleSummary => _session.IsAdmin;
+    public bool CanAccessReports => _session.IsAdmin && (!ActiveLicense.IsActivated || ActiveLicense.EnableReports);
+    public bool CanAccessSaleSummary => _session.IsAdmin && (!ActiveLicense.IsActivated || ActiveLicense.EnableReports);
     public bool CanAccessSettings => _session.IsAdmin;
-    public bool CanAccessBilling => _session.IsAuthenticated;
-    public bool CanAccessInventory => _session.IsAuthenticated;
+    public bool CanAccessBilling => _session.IsAuthenticated && (!ActiveLicense.IsActivated || ActiveLicense.EnablePos);
+    public bool CanAccessInventory => _session.IsAuthenticated && (!ActiveLicense.IsActivated || ActiveLicense.EnableInventory);
     public string RoleBadgeText => _session.IsAdmin ? "ADMIN / DR" : "RECEPTIONIST";
     public IBrush RoleBadgeBrush => SolidColorBrush.Parse(_session.IsAdmin ? "#1565C0" : "#2E7D32");
     public string CurrentUserDisplay => _session.CurrentUser?.FullName ?? string.Empty;

@@ -27,6 +27,21 @@ public class HeldBillDraft
     public List<InvoiceItem> Items { get; set; } = new();
 }
 
+public class MedicineSearchDetailRow
+{
+    public Medicine Medicine { get; set; } = null!;
+    public string Name { get; set; } = string.Empty;
+    public string GenericName { get; set; } = string.Empty;
+    public string Category { get; set; } = string.Empty;
+    public string Company { get; set; } = string.Empty;
+    public int PackSize { get; set; } = 1;
+    public int CurrentStock { get; set; }
+    public decimal SellingPrice { get; set; }
+    public string BatchNumber { get; set; } = "-";
+    public string ExpiryText { get; set; } = "-";
+    public string RackLocation { get; set; } = string.Empty;
+}
+
 public class InvoiceViewModel : ViewModelBase
 {
     private readonly IBillingService _billingService;
@@ -309,13 +324,18 @@ public class InvoiceViewModel : ViewModelBase
                 _applyItemDiscountCommand.NotifyCanExecuteChanged();
                 if (value is not null)
                 {
+                    ItemUnitPrice = value.UnitPrice;
                     ItemDiscountAmount = value.DiscountAmount;
                     ItemDiscountPercent = value.DiscountPercent;
                 }
+                OnPropertyChanged(nameof(HasSelectedLineItem));
             }
         }
     }
 
+    public bool HasSelectedLineItem => SelectedLineItem is not null;
+    private decimal _itemUnitPrice;
+    public decimal ItemUnitPrice { get => _itemUnitPrice; set => SetProperty(ref _itemUnitPrice, value); }
     public decimal ItemDiscountAmount { get => _itemDiscountAmount; set => SetProperty(ref _itemDiscountAmount, value); }
     public decimal ItemDiscountPercent { get => _itemDiscountPercent; set => SetProperty(ref _itemDiscountPercent, value); }
 
@@ -819,6 +839,7 @@ public class InvoiceViewModel : ViewModelBase
             }
         }
 
+        SelectedLineItem.UnitPrice = Math.Max(0m, ItemUnitPrice);
         SelectedLineItem.DiscountAmount = requestedAmt;
         SelectedLineItem.DiscountPercent = requestedPct;
 
@@ -831,7 +852,41 @@ public class InvoiceViewModel : ViewModelBase
         }
 
         NotifyTotalsChanged();
+        StatusMessage = $"Updated '{SelectedLineItem.Description}': Rate Rs. {SelectedLineItem.UnitPrice:N0}, Disc Rs. {SelectedLineItem.EffectiveDiscount:N0}.";
     }
+
+    public async Task<List<MedicineSearchDetailRow>> BuildMedicineSearchRowsAsync(string? initialFilter = null)
+    {
+        var batches = await _inventoryService.GetExpiringBatchesAsync(3650);
+        var batchByMed = batches
+            .GroupBy(b => b.MedicineId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(b => b.ExpiryDate).First());
+
+        var rows = new List<MedicineSearchDetailRow>();
+        foreach (var m in _allMedicines)
+        {
+            var meta = _itemMeta.TryGetValue(m.MedicineId, out var foundMeta) ? foundMeta : new ItemMetadata();
+            batchByMed.TryGetValue(m.MedicineId, out var batch);
+            rows.Add(new MedicineSearchDetailRow
+            {
+                Medicine = m,
+                Name = m.Name,
+                GenericName = m.GenericName ?? string.Empty,
+                Category = m.Category,
+                Company = m.Company ?? string.Empty,
+                PackSize = meta.PackSize,
+                CurrentStock = m.CurrentStock,
+                SellingPrice = m.SellingPrice,
+                BatchNumber = batch?.BatchNumber ?? "-",
+                ExpiryText = batch is not null ? batch.ExpiryDate.ToString("dd/MM/yyyy") : "-",
+                RackLocation = meta.RackLocation
+            });
+        }
+        return rows;
+    }
+
+    public IReadOnlyList<Invoice> AllLoadedInvoices => _allRecentInvoices;
+    public Task RefreshBillsAsync() => InitializeAsync();
 
     private void ClearDraft()
     {

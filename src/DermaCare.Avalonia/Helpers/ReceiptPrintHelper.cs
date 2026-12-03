@@ -237,6 +237,16 @@ public static class ReceiptPrintHelper
                 HorizontalAlignment = HorizontalAlignment.Center
             });
 
+            receiptPanel.Children.Add(new TextBlock
+            {
+                Text = "Powered By DevstackX  0318-0474733",
+                FontSize = 10,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = Brushes.Black,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 4, 0, 0)
+            });
+
             var statusText = new TextBlock
             {
                 Foreground = Brush.Parse("#00796B"),

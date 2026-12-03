@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using DermaCare.Core.Interfaces;
 using DermaCare.Core.Models;
 using MigraDoc.DocumentObjectModel;
 using MigraDoc.DocumentObjectModel.Tables;
@@ -66,6 +67,12 @@ public static class SalesSlipPdfExporter
         wait.Format.Alignment = ParagraphAlignment.Center;
         wait.Format.Font.Size = 8.5;
         wait.Format.Font.Bold = true;
+
+        var powered = section.AddParagraph("Powered By DevstackX  0318-0474733");
+        powered.Format.Alignment = ParagraphAlignment.Center;
+        powered.Format.Font.Size = 7.5;
+        powered.Format.Font.Bold = true;
+        powered.Format.SpaceBefore = Unit.FromPoint(3);
 
         var renderer = new PdfDocumentRenderer { Document = doc };
         renderer.RenderDocument();
@@ -249,6 +256,12 @@ public static class SalesSlipPdfExporter
         end.Format.Alignment = ParagraphAlignment.Center;
         end.Format.Font.Size = 8;
 
+        var devstack = section.AddParagraph("Powered By DevstackX  0318-0474733");
+        devstack.Format.Alignment = ParagraphAlignment.Center;
+        devstack.Format.Font.Size = 7.5;
+        devstack.Format.Font.Bold = true;
+        devstack.Format.SpaceBefore = Unit.FromPoint(3);
+
         var renderer = new PdfDocumentRenderer { Document = doc };
         renderer.RenderDocument();
         renderer.PdfDocument.Save(outputPath);
@@ -269,5 +282,114 @@ public static class SalesSlipPdfExporter
         p.Format.Alignment = align;
         p.Format.Font.Size = size;
         p.Format.Font.Bold = bold;
+    }
+
+    public static void ExportFullClinicA4Report(
+        ClinicProfile? clinic,
+        DateTime fromDate,
+        DateTime toDate,
+        ClinicReportSummary summary,
+        System.Collections.Generic.IReadOnlyList<Medicine> medicines,
+        System.Collections.Generic.IReadOnlyList<MedicineBatch> expiringBatches,
+        System.Collections.Generic.IReadOnlyList<Patient> patients,
+        System.Collections.Generic.IReadOnlyList<User> users,
+        System.Collections.Generic.IReadOnlyList<AuditLog> auditLogs,
+        string outputPath)
+    {
+        var doc = new Document();
+        var section = doc.AddSection();
+        section.PageSetup.PageFormat = PageFormat.A4;
+        section.PageSetup.LeftMargin = Unit.FromMillimeter(15);
+        section.PageSetup.RightMargin = Unit.FromMillimeter(15);
+        section.PageSetup.TopMargin = Unit.FromMillimeter(14);
+        section.PageSetup.BottomMargin = Unit.FromMillimeter(14);
+
+        var clinicTitle = string.IsNullOrWhiteSpace(clinic?.ClinicName) ? "DermaCare Clinic" : clinic!.ClinicName;
+        var h1 = section.AddParagraph($"{clinicTitle} — Comprehensive Medical & Clinic Report (A4)");
+        h1.Format.Font.Size = 14;
+        h1.Format.Font.Bold = true;
+        h1.Format.SpaceAfter = 2;
+
+        var sub = section.AddParagraph($"Period: {fromDate:dd/MM/yyyy} – {toDate:dd/MM/yyyy}   |   Generated: {DateTime.Now:dd/MM/yyyy HH:mm}");
+        sub.Format.Font.Size = 9;
+        sub.Format.SpaceAfter = 8;
+
+        // 1. Sales & Visits Summary
+        var sec1 = section.AddParagraph("1. Sales, Revenue & Visits Summary");
+        sec1.Format.Font.Size = 11;
+        sec1.Format.Font.Bold = true;
+        sec1.Format.SpaceBefore = 4;
+        sec1.Format.SpaceAfter = 3;
+
+        var walkIns = summary.Appointments.Count(a => a.Type == AppointmentType.WalkIn);
+        var booked = summary.Appointments.Count(a => a.Type != AppointmentType.WalkIn);
+        section.AddParagraph(
+            $"Total Billed: Rs. {summary.TotalBilled:N0}   |   Collected: Rs. {summary.TotalCollected:N0}   |   Bills: {summary.Invoices.Count}   |   " +
+            $"Visits: {summary.TotalAppointments} (Walk-In: {walkIns}, Booked: {booked}, Completed: {summary.CompletedAppointments})   |   Patients: {patients.Count}")
+            .Format.Font.Size = 9;
+
+        // 2. Inventory & Low Stock Summary
+        var sec2 = section.AddParagraph("2. Stock Valuation & Low-Stock Summary");
+        sec2.Format.Font.Size = 11;
+        sec2.Format.Font.Bold = true;
+        sec2.Format.SpaceBefore = 8;
+        sec2.Format.SpaceAfter = 3;
+
+        var stockValue = medicines.Sum(m => m.CurrentStock * m.PurchasePrice);
+        var lowStock = medicines.Where(m => m.CurrentStock <= m.MinStockLevel).ToList();
+        section.AddParagraph(
+            $"Total Medicines: {medicines.Count}   |   Total Cost Value: Rs. {stockValue:N0}   |   Low Stock Items: {lowStock.Count}   |   Expiring Soon: {expiringBatches.Count}")
+            .Format.Font.Size = 9;
+
+        var stockTbl = section.AddTable();
+        stockTbl.Borders.Width = 0.5;
+        stockTbl.AddColumn("6.2cm");
+        stockTbl.AddColumn("2.5cm");
+        stockTbl.AddColumn("2.0cm");
+        stockTbl.AddColumn("2.2cm");
+        stockTbl.AddColumn("2.5cm");
+        stockTbl.AddColumn("2.6cm");
+        var sh = stockTbl.AddRow();
+        sh.Shading.Color = Colors.WhiteSmoke;
+        SetCell(sh.Cells[0], "Medicine", true, ParagraphAlignment.Left, 8.5);
+        SetCell(sh.Cells[1], "Category", true, ParagraphAlignment.Left, 8.5);
+        SetCell(sh.Cells[2], "Stock", true, ParagraphAlignment.Right, 8.5);
+        SetCell(sh.Cells[3], "Buy (Rs.)", true, ParagraphAlignment.Right, 8.5);
+        SetCell(sh.Cells[4], "Sell (Rs.)", true, ParagraphAlignment.Right, 8.5);
+        SetCell(sh.Cells[5], "Value (Rs.)", true, ParagraphAlignment.Right, 8.5);
+
+        foreach (var m in medicines.Take(40))
+        {
+            var r = stockTbl.AddRow();
+            SetCell(r.Cells[0], m.Name, false, ParagraphAlignment.Left, 8);
+            SetCell(r.Cells[1], m.Category, false, ParagraphAlignment.Left, 8);
+            SetCell(r.Cells[2], m.CurrentStock.ToString(), false, ParagraphAlignment.Right, 8);
+            SetCell(r.Cells[3], $"{m.PurchasePrice:N0}", false, ParagraphAlignment.Right, 8);
+            SetCell(r.Cells[4], $"{m.SellingPrice:N0}", false, ParagraphAlignment.Right, 8);
+            SetCell(r.Cells[5], $"{m.CurrentStock * m.PurchasePrice:N0}", false, ParagraphAlignment.Right, 8);
+        }
+
+        // 3. Staff & Recent Audit Logs
+        var sec3 = section.AddParagraph($"3. Staff Users ({users.Count}) & Recent Audit Logs ({auditLogs.Count})");
+        sec3.Format.Font.Size = 11;
+        sec3.Format.Font.Bold = true;
+        sec3.Format.SpaceBefore = 8;
+        sec3.Format.SpaceAfter = 3;
+
+        foreach (var log in auditLogs.Take(15))
+        {
+            section.AddParagraph($"{log.Timestamp:dd/MM/yyyy HH:mm}  |  User #{log.UserId}  |  {log.Action}  |  {log.TableName} (#{log.RecordId})")
+                .Format.Font.Size = 8;
+        }
+
+        var footer = section.AddParagraph("Powered By DevstackX  0318-0474733");
+        footer.Format.Alignment = ParagraphAlignment.Center;
+        footer.Format.Font.Size = 8.5;
+        footer.Format.Font.Bold = true;
+        footer.Format.SpaceBefore = Unit.FromPoint(12);
+
+        var renderer = new PdfDocumentRenderer { Document = doc };
+        renderer.RenderDocument();
+        renderer.PdfDocument.Save(outputPath);
     }
 }

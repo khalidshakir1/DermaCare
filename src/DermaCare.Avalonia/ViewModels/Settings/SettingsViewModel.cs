@@ -20,6 +20,7 @@ public class SettingsViewModel : ViewModelBase
 
     private ClinicProfile _clinicProfile = new();
     private AppPosSettings _posSettings = new();
+    private LicenseInfo _licenseInfo = new();
     private string _newUsername = string.Empty;
     private string _newFullName = string.Empty;
     private string _newPassword = string.Empty;
@@ -51,6 +52,8 @@ public class SettingsViewModel : ViewModelBase
 
         SearchMatchModes = Enum.GetValues<SearchMatchMode>();
         ReceiptTemplates = Enum.GetValues<ReceiptTemplateKind>();
+        ReceptionistSeatOptions = new[] { 1, 2, 3 };
+        _licenseInfo = _posStore.GetLicenseInfo();
 
         Roles = new ObservableCollection<Role>();
         Users = new ObservableCollection<User>();
@@ -59,6 +62,43 @@ public class SettingsViewModel : ViewModelBase
         AuditLogs = new ObservableCollection<AuditLog>();
 
         SaveProfileCommand = new AsyncRelayCommand(SaveProfileAsync);
+        ActivateLicenseCommand = new RelayCommand(() =>
+        {
+            if (!LicenseKeyHelper.TryValidateKey(
+                    LicenseInfo.LicenseKey,
+                    out int seats,
+                    out bool pos,
+                    out bool inv,
+                    out bool app,
+                    out bool rep))
+            {
+                StatusMessage = "Invalid DevStackX license key. Contact DevStackX (0318-0474733).";
+                return;
+            }
+
+            LicenseInfo.IsActivated = true;
+            LicenseInfo.LicenseKey = LicenseInfo.LicenseKey.Trim().ToUpperInvariant();
+            LicenseInfo.MaxReceptionists = seats;
+            LicenseInfo.EnablePos = pos;
+            LicenseInfo.EnableInventory = inv;
+            LicenseInfo.EnableAppointments = app;
+            LicenseInfo.EnableReports = rep;
+            _posStore.SaveLicenseInfo(LicenseInfo);
+            OnPropertyChanged(nameof(LicenseInfo));
+            StatusMessage = $"License activated! ({seats} Receptionist seat(s), POS:{pos}, Inv:{inv}, Appt:{app}, Reports:{rep}).";
+        });
+        ResetToTrialCommand = new RelayCommand(() =>
+        {
+            LicenseInfo.IsActivated = false;
+            LicenseInfo.EnablePos = true;
+            LicenseInfo.EnableInventory = true;
+            LicenseInfo.EnableAppointments = true;
+            LicenseInfo.EnableReports = true;
+            LicenseInfo.MaxReceptionists = 3;
+            _posStore.SaveLicenseInfo(LicenseInfo);
+            OnPropertyChanged(nameof(LicenseInfo));
+            StatusMessage = "Switched back to Trial Mode (all modules unlocked).";
+        });
         SavePosSettingsCommand = new RelayCommand(() =>
         {
             _posStore.SaveSettings(PosSettings);
@@ -85,6 +125,10 @@ public class SettingsViewModel : ViewModelBase
 
     public ClinicProfile ClinicProfile { get => _clinicProfile; set => SetProperty(ref _clinicProfile, value); }
     public AppPosSettings PosSettings { get => _posSettings; set => SetProperty(ref _posSettings, value); }
+    public LicenseInfo LicenseInfo { get => _licenseInfo; set => SetProperty(ref _licenseInfo, value); }
+    public int[] ReceptionistSeatOptions { get; }
+    public ICommand ActivateLicenseCommand { get; }
+    public ICommand ResetToTrialCommand { get; }
     public System.Collections.Generic.IReadOnlyList<SearchMatchMode> SearchMatchModes { get; }
     public System.Collections.Generic.IReadOnlyList<ReceiptTemplateKind> ReceiptTemplates { get; }
     public string NewUsername { get => _newUsername; set => SetProperty(ref _newUsername, value); }
@@ -210,12 +254,29 @@ public class SettingsViewModel : ViewModelBase
     private async Task SaveProfileAsync()
     {
         var result = await _adminService.SaveClinicProfileAsync(ClinicProfile);
+        if (result.Success)
+        {
+            LicenseInfo.IsClinicSetupComplete = true;
+            _posStore.SaveLicenseInfo(LicenseInfo);
+        }
         StatusMessage = result.Success ? "Clinic profile saved." : result.ErrorMessage;
     }
 
     private async Task CreateUserAsync()
     {
         if (SelectedRole is null) return;
+
+        if (LicenseInfo.IsActivated &&
+            SelectedRole.RoleName.Equals("Receptionist", StringComparison.OrdinalIgnoreCase))
+        {
+            var activeReceptionists = Users.Count(u => u.IsActive && u.Role?.RoleName.Equals("Receptionist", StringComparison.OrdinalIgnoreCase) == true);
+            if (activeReceptionists >= LicenseInfo.MaxReceptionists)
+            {
+                StatusMessage = $"License limit reached: maximum {LicenseInfo.MaxReceptionists} active Receptionist(s) allowed.";
+                return;
+            }
+        }
+
         var result = await _adminService.CreateUserAsync(NewUsername, NewFullName, NewPassword, SelectedRole.RoleId);
         if (!result.Success)
         {

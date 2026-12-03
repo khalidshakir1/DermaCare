@@ -22,6 +22,7 @@
                 <StackPanel Spacing="9">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                            <Button Classes="primary" Content="Sale History" Click="OpenSaleHistory_OnClick" />
                             <Button Content="Hold (F6)" Command="{Binding HoldCurrentBillCommand}" />
                             <Button Content="Clear" Command="{Binding ClearBillCommand}" />
                             <Button Content="Refresh" Command="{Binding RefreshCommand}" />
@@ -67,14 +68,15 @@
                         <TextBlock Text="Search Medicine / Formula / Barcode (F2, Up/Down + Enter to Add)" FontSize="11" Opacity="0.7" />
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0">
-                                <Button Classes="primary" Content="Add (Enter)" Command="{Binding ScanOrSearchMedicineCommand}" />
+                                <Button Classes="primary" Content="Search Window" Click="OpenMedicineSearch_OnClick" />
+                                <Button Content="Quick Add" Command="{Binding ScanOrSearchMedicineCommand}" />
                                 <Button Content="Full Pack (F10)" Command="{Binding ApplyFullPackCommand}" />
                             </StackPanel>
                             <TextBox x:Name="PosScanBox"
                                      Text="{Binding PosScanText}"
-                                     PlaceholderText="Enter medicine name, formula, or scan barcode">
+                                     PlaceholderText="Enter medicine name, formula, or scan barcode"
+                                     KeyDown="PosScanBox_OnKeyDown">
                                 <TextBox.KeyBindings>
-                                    <KeyBinding Gesture="Enter" Command="{Binding ScanOrSearchMedicineCommand}" />
                                     <KeyBinding Gesture="Down" Command="{Binding SelectNextSearchResultCommand}" />
                                     <KeyBinding Gesture="Up" Command="{Binding SelectPrevSearchResultCommand}" />
                                     <KeyBinding Gesture="Escape" Command="{Binding DismissSearchDropdownCommand}" />
@@ -189,6 +191,32 @@
                             </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
+
+                    <!-- Selected Item Price / Discount Editor (Medicine, Consultation, or Procedure) -->
+                    <Border IsVisible="{Binding HasSelectedLineItem}"
+                            Background="#1000897B"
+                            CornerRadius="6"
+                            Padding="10,8">
+                        <Grid ColumnDefinitions="*,10,115,8,100,8,85,8,Auto">
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock Text="Selected Item" FontSize="10" Opacity="0.7" />
+                                <TextBlock Text="{Binding SelectedLineItem.Description}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Spacing="2">
+                                <TextBlock Text="Rate / Fee (Rs.)" FontSize="10" Opacity="0.7" />
+                                <TextBox Text="{Binding ItemUnitPrice}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4" Spacing="2">
+                                <TextBlock Text="Item Disc (Rs.)" FontSize="10" Opacity="0.7" />
+                                <TextBox Text="{Binding ItemDiscountAmount}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="6" Spacing="2">
+                                <TextBlock Text="Disc (%)" FontSize="10" Opacity="0.7" />
+                                <TextBox Text="{Binding ItemDiscountPercent}" />
+                            </StackPanel>
+                            <Button Grid.Column="8" Classes="primary" Content="Update Item" Command="{Binding ApplyItemDiscountCommand}" VerticalAlignment="Bottom" />
+                        </Grid>
+                    </Border>
 
                     <!-- Clean Single Discount Row -->
                     <Grid ColumnDefinitions="130,8,105,8,*">

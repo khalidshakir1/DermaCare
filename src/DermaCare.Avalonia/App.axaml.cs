@@ -57,8 +57,16 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.ShutdownRequested += (_, _) => Log.CloseAndFlush();
-            desktop.MainWindow = Services.GetRequiredService<MainWindow>();
+            var splash = new SplashWindow();
+            desktop.MainWindow = splash;
             _ = InitializeDatabaseAsync(configuration);
+            splash.StartAndTransition(() =>
+            {
+                var main = Services.GetRequiredService<MainWindow>();
+                desktop.MainWindow = main;
+                main.Show();
+                splash.Close();
+            });
         }
 
         base.OnFrameworkInitializationCompleted();

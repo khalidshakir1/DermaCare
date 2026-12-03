@@ -138,7 +138,7 @@
         </Border>
 
         <!-- Main Content Area -->
-        <Grid Grid.Column="1" RowDefinitions="Auto,*">
+        <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
 
             <Border Grid.Row="0"
                     Height="56"
@@ -175,6 +175,31 @@
                     VerticalAlignment="Bottom"
                     Margin="16">
                 <TextBlock Text="{Binding ToastMessage}" Foreground="White" />
+            </Border>
+
+            <!-- Persistent DevStackX Branding Footer on Every Page -->
+            <Border Grid.Row="2"
+                    IsVisible="{Binding IsAuthenticated}"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="16,6">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Image Source="avares://DermaCare.Avalonia/Assets/devstackx-logo.png"
+                               Height="16"
+                               Stretch="Uniform"
+                               VerticalAlignment="Center" />
+                        <TextBlock Text="Powered By DevStackX  •  0318-0474733"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Opacity="0.8"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Text="DermaCare Clinic Management"
+                               FontSize="11"
+                               Opacity="0.6"
+                               VerticalAlignment="Center" />
+                </DockPanel>
             </Border>
         </Grid>
     </Grid>

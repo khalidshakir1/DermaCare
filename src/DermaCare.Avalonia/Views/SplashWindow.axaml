@@ -1,0 +1,50 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="DermaCare.Avalonia.Views.SplashWindow"
+        Width="480" Height="300"
+        WindowStartupLocation="CenterScreen"
+        WindowDecorations="None"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        CanResize="False"
+        ShowInTaskbar="False">
+
+    <Border CornerRadius="18"
+            Background="#FFFFFF"
+            BorderBrush="#CBD5E1"
+            BorderThickness="1.5"
+            Padding="32">
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="18">
+            <Image x:Name="LogoImage"
+                   Source="avares://DermaCare.Avalonia/Assets/devstackx-logo.png"
+                   Height="72"
+                   Stretch="Uniform"
+                   Opacity="0"
+                   RenderTransformOrigin="0.5,0.5">
+                <Image.RenderTransform>
+                    <ScaleTransform ScaleX="0.82" ScaleY="0.82" />
+                </Image.RenderTransform>
+            </Image>
+
+            <StackPanel x:Name="TextPanel" Spacing="6" Opacity="0" HorizontalAlignment="Center">
+                <TextBlock Text="DermaCare Clinic Management"
+                           Foreground="#0F172A"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="Powered By DevStackX  •  0318-0474733"
+                           Foreground="#00796B"
+                           FontSize="13"
+                           FontWeight="Bold"
+                           HorizontalAlignment="Center" />
+            </StackPanel>
+
+            <ProgressBar IsIndeterminate="True"
+                         Width="220"
+                         Height="4"
+                         Foreground="#00897B"
+                         Background="#E2E8F0"
+                         Margin="0,8,0,0" />
+        </StackPanel>
+    </Border>
+</Window>

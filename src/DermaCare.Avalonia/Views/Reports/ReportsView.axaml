@@ -16,7 +16,8 @@
             <CalendarDatePicker Width="140" SelectedDate="{Binding FromDate}" PlaceholderText="From" Margin="0,0,8,6" />
             <CalendarDatePicker Width="140" SelectedDate="{Binding ToDate}" PlaceholderText="To" Margin="0,0,10,6" />
             <Button Content="Generate" Command="{Binding GenerateCommand}" Margin="0,0,8,6" />
-            <Button Content="Export PDF" Command="{Binding ExportPdfCommand}" Margin="0,0,8,6" />
+            <Button Classes="primary" Content="Export Full A4 PDF" Command="{Binding ExportFullA4PdfCommand}" Margin="0,0,8,6" />
+            <Button Content="Export Summary PDF" Command="{Binding ExportPdfCommand}" Margin="0,0,8,6" />
             <Button Content="Export Excel" Command="{Binding ExportExcelCommand}" Margin="0,0,8,6" />
         </WrapPanel>
 
@@ -127,6 +128,73 @@
                         <DataGridTextColumn Header="Patient" Binding="{Binding DisplayPatientName}" MinWidth="170" Width="Auto" x:DataType="models:Appointment" />
                         <DataGridTextColumn Header="Doctor" Binding="{Binding Doctor.User.FullName}" MinWidth="170" Width="Auto" x:DataType="models:Appointment" />
                         <DataGridTextColumn Header="Status" Binding="{Binding Status}" MinWidth="100" Width="*" x:DataType="models:Appointment" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem Header="Walk-In Visits">
+                <DataGrid ItemsSource="{Binding WalkInVisits}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Token #" Binding="{Binding TokenNumber}" MinWidth="95" Width="Auto" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Date" Binding="{Binding AppointmentDate, StringFormat='dd/MM/yyyy'}" MinWidth="110" Width="Auto" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Time" Binding="{Binding AppointmentTime, StringFormat='hh\\:mm'}" MinWidth="85" Width="Auto" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Patient" Binding="{Binding DisplayPatientName}" MinWidth="180" Width="*" x:DataType="models:Appointment" />
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" MinWidth="110" Width="Auto" x:DataType="models:Appointment" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem Header="Stock &amp; Valuation">
+                <DataGrid ItemsSource="{Binding StockItems}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Medicine Name" Binding="{Binding Name}" MinWidth="180" Width="*" x:DataType="models:Medicine" />
+                        <DataGridTextColumn Header="Category" Binding="{Binding Category}" MinWidth="105" Width="Auto" x:DataType="models:Medicine" />
+                        <DataGridTextColumn Header="Brand" Binding="{Binding Company}" MinWidth="120" Width="Auto" x:DataType="models:Medicine" />
+                        <DataGridTextColumn Header="Stock" Binding="{Binding CurrentStock}" MinWidth="80" Width="Auto" x:DataType="models:Medicine" />
+                        <DataGridTextColumn Header="Min Alert" Binding="{Binding MinStockLevel}" MinWidth="90" Width="Auto" x:DataType="models:Medicine" />
+                        <DataGridTextColumn Header="Buy (Rs.)" Binding="{Binding PurchasePrice, StringFormat='Rs. {0:N0}'}" MinWidth="95" Width="Auto" x:DataType="models:Medicine" />
+                        <DataGridTextColumn Header="Sell (Rs.)" Binding="{Binding SellingPrice, StringFormat='Rs. {0:N0}'}" MinWidth="95" Width="Auto" x:DataType="models:Medicine" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem Header="Expiring Soon">
+                <DataGrid ItemsSource="{Binding ExpiringBatches}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Medicine" Binding="{Binding Medicine.Name}" MinWidth="180" Width="*" x:DataType="models:MedicineBatch" />
+                        <DataGridTextColumn Header="Batch #" Binding="{Binding BatchNumber}" MinWidth="115" Width="Auto" x:DataType="models:MedicineBatch" />
+                        <DataGridTextColumn Header="Expiry Date" Binding="{Binding ExpiryDate, StringFormat='dd/MM/yyyy'}" MinWidth="115" Width="Auto" x:DataType="models:MedicineBatch" />
+                        <DataGridTextColumn Header="Qty Remaining" Binding="{Binding QuantityRemaining}" MinWidth="115" Width="Auto" x:DataType="models:MedicineBatch" />
+                        <DataGridTextColumn Header="Supplier" Binding="{Binding Supplier}" MinWidth="140" Width="Auto" x:DataType="models:MedicineBatch" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem Header="Patients">
+                <DataGrid ItemsSource="{Binding Patients}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Code" Binding="{Binding PatientCode}" MinWidth="95" Width="Auto" x:DataType="models:Patient" />
+                        <DataGridTextColumn Header="Full Name" Binding="{Binding FullName}" MinWidth="180" Width="*" x:DataType="models:Patient" />
+                        <DataGridTextColumn Header="Phone" Binding="{Binding Phone}" MinWidth="130" Width="Auto" x:DataType="models:Patient" />
+                        <DataGridTextColumn Header="Gender" Binding="{Binding Gender}" MinWidth="85" Width="Auto" x:DataType="models:Patient" />
+                        <DataGridTextColumn Header="Registered" Binding="{Binding CreatedAt, StringFormat='dd/MM/yyyy'}" MinWidth="110" Width="Auto" x:DataType="models:Patient" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem Header="Users &amp; Staff">
+                <DataGrid ItemsSource="{Binding StaffUsers}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Username" Binding="{Binding Username}" MinWidth="135" Width="Auto" x:DataType="models:User" />
+                        <DataGridTextColumn Header="Full Name" Binding="{Binding FullName}" MinWidth="180" Width="*" x:DataType="models:User" />
+                        <DataGridTextColumn Header="Role" Binding="{Binding Role.RoleName}" MinWidth="125" Width="Auto" x:DataType="models:User" />
+                        <DataGridCheckBoxColumn Header="Active" Binding="{Binding IsActive}" MinWidth="85" Width="Auto" x:DataType="models:User" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem Header="Audit Logs">
+                <DataGrid ItemsSource="{Binding AuditLogs}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Timestamp" Binding="{Binding Timestamp, StringFormat='dd/MM/yyyy HH:mm'}" MinWidth="145" Width="Auto" x:DataType="models:AuditLog" />
+                        <DataGridTextColumn Header="User ID" Binding="{Binding UserId}" MinWidth="85" Width="Auto" x:DataType="models:AuditLog" />
+                        <DataGridTextColumn Header="Action" Binding="{Binding Action}" MinWidth="120" Width="Auto" x:DataType="models:AuditLog" />
+                        <DataGridTextColumn Header="Table" Binding="{Binding TableName}" MinWidth="130" Width="Auto" x:DataType="models:AuditLog" />
+                        <DataGridTextColumn Header="Record ID" Binding="{Binding RecordId}" MinWidth="100" Width="*" x:DataType="models:AuditLog" />
                     </DataGrid.Columns>
                 </DataGrid>
             </TabItem>

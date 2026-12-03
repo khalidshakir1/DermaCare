@@ -31,12 +31,16 @@
                                Margin="0,0,0,4" />
 
                     <!-- Sign In Mode -->
-                    <StackPanel IsVisible="{Binding IsLoginMode}">
+                    <StackPanel>
                         <TextBlock Text="Sign in to continue"
                                    FontSize="13"
                                    HorizontalAlignment="Center"
                                    Opacity="0.7"
-                                   Margin="0,0,0,24" />
+                                   Margin="0,0,0,8" />
+
+                        <Border Background="#1500897B" CornerRadius="6" Padding="10,4" HorizontalAlignment="Center" Margin="0,0,0,18">
+                            <TextBlock Text="{Binding LicenseStatusText}" FontSize="11" FontWeight="SemiBold" Foreground="#00695C" />
+                        </Border>
 
                         <TextBox Text="{Binding Username}"
                                  PlaceholderText="Username"
@@ -66,74 +70,24 @@
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Center"
                                 Height="42"
-                                Margin="0,4,0,12" />
+                                Margin="0,4,0,18" />
 
-                        <Button Content="New Doctor? Register Here"
-                                Command="{Binding ToggleModeCommand}"
-                                Background="Transparent"
-                                BorderThickness="0"
-                                Foreground="#00897B"
-                                HorizontalAlignment="Center" />
-                    </StackPanel>
-
-                    <!-- Doctor Registration Mode -->
-                    <StackPanel IsVisible="{Binding IsRegisterMode}">
-                        <TextBlock Text="Doctor Registration (Requires Admin Approval)"
-                                   FontSize="13"
-                                   HorizontalAlignment="Center"
-                                   Opacity="0.7"
-                                   Margin="0,0,0,20" />
-
-                        <TextBox Text="{Binding FullName}"
-                                 PlaceholderText="Full Name (e.g. Dr. Ayesha Khan) *"
-                                 Margin="0,0,0,12" />
-
-                        <TextBox Text="{Binding PMDCNumber}"
-                                 PlaceholderText="PMDC Registration Number *"
-                                 Margin="0,0,0,12" />
-
-                        <TextBox Text="{Binding Specialization}"
-                                 PlaceholderText="Specialization"
-                                 Margin="0,0,0,12" />
-
-                        <TextBox Text="{Binding Phone}"
-                                 PlaceholderText="Phone (03XX-XXXXXXX) *"
-                                 Margin="0,0,0,12" />
-
-                        <TextBox Text="{Binding Username}"
-                                 PlaceholderText="Username *"
-                                 Margin="0,0,0,12" />
-
-                        <TextBox Text="{Binding Password}"
-                                 PlaceholderText="Password (min 6 chars) *"
-                                 PasswordChar="•"
-                                 Margin="0,0,0,12" />
-
-                        <TextBox Text="{Binding ConfirmPassword}"
-                                 PlaceholderText="Confirm Password *"
-                                 PasswordChar="•"
-                                 Margin="0,0,0,12" />
-
-                        <TextBlock Text="{Binding ErrorMessage}"
-                                   Foreground="#D32F2F"
-                                   IsVisible="{Binding HasError}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,12" />
-
-                        <Button Classes="primary"
-                                Content="Submit Registration"
-                                Command="{Binding RegisterDoctorCommand}"
-                                HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Center"
-                                Height="42"
-                                Margin="0,4,0,10" />
-
-                        <Button Content="Back to Sign In"
-                                Command="{Binding ToggleModeCommand}"
-                                Background="Transparent"
-                                BorderThickness="0"
-                                Foreground="#00897B"
-                                HorizontalAlignment="Center" />
+                        <!-- DevStackX Branding & Contact -->
+                        <Border BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                                BorderThickness="0,1,0,0"
+                                Padding="0,14,0,0">
+                            <StackPanel Spacing="6" HorizontalAlignment="Center">
+                                <Image Source="avares://DermaCare.Avalonia/Assets/devstackx-logo.png"
+                                       Height="28"
+                                       Stretch="Uniform"
+                                       HorizontalAlignment="Center" />
+                                <TextBlock Text="Powered By DevStackX  •  0318-0474733"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Opacity="0.75"
+                                           HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </StackPanel>
             </Border>
