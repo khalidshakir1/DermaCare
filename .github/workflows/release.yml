@@ -96,8 +96,37 @@ jobs:
           name: windows-zip
           path: ./publish/DermaCare-Windows-x64.zip
 
+  build-cloudserver:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish CloudServer (linux-x64 & linux-arm64)
+        run: |
+          dotnet publish src/DermaCare.CloudServer/DermaCare.CloudServer.csproj \
+            -c Release -r linux-x64 --self-contained true -o ./publish/cloud-x64
+          cp -R deploy ./publish/cloud-x64/deploy
+          tar -czf ./publish/DermaCare-CloudServer-linux-x64.tar.gz -C ./publish/cloud-x64 .
+
+          dotnet publish src/DermaCare.CloudServer/DermaCare.CloudServer.csproj \
+            -c Release -r linux-arm64 --self-contained true -o ./publish/cloud-arm64
+          cp -R deploy ./publish/cloud-arm64/deploy
+          tar -czf ./publish/DermaCare-CloudServer-linux-arm64.tar.gz -C ./publish/cloud-arm64 .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cloud-bundles
+          path: |
+            ./publish/DermaCare-CloudServer-linux-x64.tar.gz
+            ./publish/DermaCare-CloudServer-linux-arm64.tar.gz
+
   release:
-    needs: [build-macos, build-windows]
+    needs: [build-macos, build-windows, build-cloudserver]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -111,3 +140,5 @@ jobs:
           files: |
             ./artifacts/macos-dmg/DermaCare-macOS-arm64.dmg
             ./artifacts/windows-zip/DermaCare-Windows-x64.zip
+            ./artifacts/cloud-bundles/DermaCare-CloudServer-linux-x64.tar.gz
+            ./artifacts/cloud-bundles/DermaCare-CloudServer-linux-arm64.tar.gz
