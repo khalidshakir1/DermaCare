@@ -9,6 +9,8 @@ using CommunityToolkit.Mvvm.Input;
 using DermaCare.Avalonia.Helpers;
 using DermaCare.Core.Interfaces;
 using DermaCare.Core.Models;
+using DermaCare.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace DermaCare.Avalonia.ViewModels.Settings;
 
@@ -17,6 +19,7 @@ public class SettingsViewModel : ViewModelBase
     private readonly IAdminService _adminService;
     private readonly ICurrentSession _session;
     private readonly PharmacyPosStore _posStore;
+    private readonly DermaDbContext _db;
 
     private ClinicProfile _clinicProfile = new();
     private AppPosSettings _posSettings = new();
@@ -49,11 +52,12 @@ public class SettingsViewModel : ViewModelBase
     private readonly AsyncRelayCommand _toggleServiceActiveCommand;
     private readonly AsyncRelayCommand _deleteServiceCommand;
 
-    public SettingsViewModel(IAdminService adminService, ICurrentSession session, PharmacyPosStore posStore)
+    public SettingsViewModel(IAdminService adminService, ICurrentSession session, PharmacyPosStore posStore, DermaDbContext db)
     {
         _adminService = adminService;
         _session = session;
         _posStore = posStore;
+        _db = db;
 
         SearchMatchModes = Enum.GetValues<SearchMatchMode>();
         ReceiptTemplates = Enum.GetValues<ReceiptTemplateKind>();
@@ -118,6 +122,7 @@ public class SettingsViewModel : ViewModelBase
         });
         ConnectCloudCommand = new AsyncRelayCommand(ConnectCloudAsync);
         ChangeCloudPasswordCommand = new AsyncRelayCommand(ChangeCloudPasswordAsync);
+        ChangeUserPasswordCommand = new AsyncRelayCommand(ChangeUserPasswordAsync);
         SavePosSettingsCommand = new RelayCommand(() =>
         {
             _posStore.SaveSettings(PosSettings);
@@ -155,6 +160,9 @@ public class SettingsViewModel : ViewModelBase
     public string CloudPassword { get => _cloudPassword; set => SetProperty(ref _cloudPassword, value); }
     public string CloudNewPassword { get => _cloudNewPassword; set => SetProperty(ref _cloudNewPassword, value); }
     public bool CloudMustChangePassword { get => _cloudMustChangePassword; set => SetProperty(ref _cloudMustChangePassword, value); }
+    private string _changePasswordValue = string.Empty;
+    public string ChangePasswordValue { get => _changePasswordValue; set => SetProperty(ref _changePasswordValue, value); }
+    public ICommand ChangeUserPasswordCommand { get; }
     public System.Collections.Generic.IReadOnlyList<SearchMatchMode> SearchMatchModes { get; }
     public System.Collections.Generic.IReadOnlyList<ReceiptTemplateKind> ReceiptTemplates { get; }
     public string NewUsername { get => _newUsername; set => SetProperty(ref _newUsername, value); }
@@ -473,5 +481,27 @@ public class SettingsViewModel : ViewModelBase
         CloudNewPassword = string.Empty;
         CloudMustChangePassword = false;
         StatusMessage = "Cloud password updated! Account is now secured.";
+    }
+
+    private async Task ChangeUserPasswordAsync()
+    {
+        if (string.IsNullOrWhiteSpace(ChangePasswordValue) || ChangePasswordValue.Length < 6)
+        {
+            StatusMessage = "New password must be at least 6 characters.";
+            return;
+        }
+
+        var targetId = SelectedUser?.UserId ?? _session.CurrentUser?.UserId ?? 0;
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.UserId == targetId);
+        if (user is null)
+        {
+            StatusMessage = "Select a user from the table or sign in first.";
+            return;
+        }
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(ChangePasswordValue);
+        await _db.SaveChangesAsync();
+        ChangePasswordValue = string.Empty;
+        StatusMessage = $"Password updated for '{user.Username}'.";
     }
 }

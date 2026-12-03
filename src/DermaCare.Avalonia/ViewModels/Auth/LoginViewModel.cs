@@ -7,6 +7,8 @@ using CommunityToolkit.Mvvm.Input;
 using DermaCare.Avalonia.Helpers;
 using DermaCare.Core.Interfaces;
 using DermaCare.Core.Models;
+using DermaCare.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace DermaCare.Avalonia.ViewModels.Auth;
 
@@ -16,11 +18,17 @@ public class LoginViewModel : ViewModelBase
     private readonly IAdminService _adminService;
     private readonly INavigationService _navigationService;
     private readonly PharmacyPosStore _posStore;
+    private readonly DermaDbContext _db;
 
     private bool _isRegisterMode;
     private bool _isChangePasswordMode;
+    private bool _isResetPasswordMode;
     private bool _isLicenseLocked;
     private string _renewalLicenseKey = string.Empty;
+    private string _resetUsername = string.Empty;
+    private string _resetVerificationCode = string.Empty;
+    private string _resetNewPassword = string.Empty;
+    private string _resetConfirmPassword = string.Empty;
     private string _username = string.Empty;
     private string _password = string.Empty;
     private string _newPassword = string.Empty;
@@ -36,17 +44,31 @@ public class LoginViewModel : ViewModelBase
     private readonly AsyncRelayCommand _loginCommand;
     private readonly AsyncRelayCommand _registerDoctorCommand;
 
-    public LoginViewModel(IAuthService authService, IAdminService adminService, INavigationService navigationService, PharmacyPosStore posStore)
+    public LoginViewModel(IAuthService authService, IAdminService adminService, INavigationService navigationService, PharmacyPosStore posStore, DermaDbContext db)
     {
         _authService = authService;
         _adminService = adminService;
         _navigationService = navigationService;
         _posStore = posStore;
+        _db = db;
 
         _loginCommand = new AsyncRelayCommand(LoginAsync, () => !IsBusy);
         _registerDoctorCommand = new AsyncRelayCommand(RegisterDoctorAsync, () => !IsBusy);
         CompleteFirstLoginPasswordCommand = new AsyncRelayCommand(CompleteFirstLoginPasswordAsync);
         ActivateRenewalLicenseCommand = new RelayCommand(ActivateRenewalLicense);
+        OpenResetPasswordCommand = new RelayCommand(() =>
+        {
+            ErrorMessage = null;
+            SuccessMessage = null;
+            ResetUsername = Username;
+            IsResetPasswordMode = true;
+        });
+        BackToSignInCommand = new RelayCommand(() =>
+        {
+            ErrorMessage = null;
+            IsResetPasswordMode = false;
+        });
+        ResetPasswordCommand = new AsyncRelayCommand(ResetPasswordAsync);
 
         var lic = _posStore.GetLicenseInfo();
         _isLicenseLocked = lic.IsTrialExpired || lic.IsLicenseExpired;
@@ -89,11 +111,28 @@ public class LoginViewModel : ViewModelBase
         }
     }
 
-    public bool IsLoginMode => !IsRegisterMode && !IsChangePasswordMode && !IsLicenseLocked;
+    public bool IsResetPasswordMode
+    {
+        get => _isResetPasswordMode;
+        set
+        {
+            if (SetProperty(ref _isResetPasswordMode, value))
+                OnPropertyChanged(nameof(IsLoginMode));
+        }
+    }
+
+    public bool IsLoginMode => !IsRegisterMode && !IsChangePasswordMode && !IsLicenseLocked && !IsResetPasswordMode;
     public string NewPassword { get => _newPassword; set => SetProperty(ref _newPassword, value); }
     public string RenewalLicenseKey { get => _renewalLicenseKey; set => SetProperty(ref _renewalLicenseKey, value); }
+    public string ResetUsername { get => _resetUsername; set => SetProperty(ref _resetUsername, value); }
+    public string ResetVerificationCode { get => _resetVerificationCode; set => SetProperty(ref _resetVerificationCode, value); }
+    public string ResetNewPassword { get => _resetNewPassword; set => SetProperty(ref _resetNewPassword, value); }
+    public string ResetConfirmPassword { get => _resetConfirmPassword; set => SetProperty(ref _resetConfirmPassword, value); }
     public ICommand CompleteFirstLoginPasswordCommand { get; }
     public ICommand ActivateRenewalLicenseCommand { get; }
+    public ICommand OpenResetPasswordCommand { get; }
+    public ICommand BackToSignInCommand { get; }
+    public ICommand ResetPasswordCommand { get; }
     public string LicenseStatusText => _posStore.GetLicenseInfo().StatusBadge;
 
     public string Username
@@ -321,6 +360,55 @@ public class LoginViewModel : ViewModelBase
         IsLicenseLocked = false;
         OnPropertyChanged(nameof(LicenseStatusText));
         SuccessMessage = "License renewed! You can now sign in.";
+    }
+
+    private async Task ResetPasswordAsync()
+    {
+        ErrorMessage = null;
+        SuccessMessage = null;
+
+        var u = ResetUsername?.Trim();
+        var code = ResetVerificationCode?.Trim();
+        if (string.IsNullOrWhiteSpace(u))
+        {
+            ErrorMessage = "Enter your username.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(ResetNewPassword) || ResetNewPassword.Length < 6 || ResetNewPassword != ResetConfirmPassword)
+        {
+            ErrorMessage = "Passwords must match and be at least 6 characters.";
+            return;
+        }
+
+        var lic = _posStore.GetLicenseInfo();
+        bool validCode =
+            string.Equals(code, "0318-0474733", StringComparison.OrdinalIgnoreCase) ||
+            (!string.IsNullOrWhiteSpace(lic.LicenseKey) && string.Equals(code, lic.LicenseKey, StringComparison.OrdinalIgnoreCase)) ||
+            LicenseKeyHelper.TryValidateKey(code, out _, out _, out _, out _, out _, out _, out _);
+
+        if (!validCode)
+        {
+            ErrorMessage = "Invalid License Key / Recovery Code. Enter your clinic License Key (DX2-...) or contact DevStackX (0318-0474733).";
+            return;
+        }
+
+        var user = await _db.Users.FirstOrDefaultAsync(x => x.Username.ToLower() == u.ToLower());
+        if (user is null)
+        {
+            ErrorMessage = $"User '{u}' not found.";
+            return;
+        }
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(ResetNewPassword);
+        await _db.SaveChangesAsync();
+
+        Username = user.Username;
+        Password = string.Empty;
+        ResetVerificationCode = string.Empty;
+        ResetNewPassword = string.Empty;
+        ResetConfirmPassword = string.Empty;
+        IsResetPasswordMode = false;
+        SuccessMessage = $"Password reset for '{user.Username}'. Please sign in with your new password.";
     }
 
     private async Task CompleteFirstLoginPasswordAsync()

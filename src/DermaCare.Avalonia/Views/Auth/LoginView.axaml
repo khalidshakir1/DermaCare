@@ -70,7 +70,64 @@
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Center"
                                 Height="42"
-                                Margin="0,4,0,18" />
+                                Margin="0,4,0,10" />
+
+                        <Button Content="Forgot / Reset Password?"
+                                Command="{Binding OpenResetPasswordCommand}"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Foreground="#00897B"
+                                HorizontalAlignment="Center"
+                                Margin="0,0,0,12" />
+                    </StackPanel>
+
+                    <!-- Forgot / Reset Password Panel -->
+                    <StackPanel IsVisible="{Binding IsResetPasswordMode}">
+                        <TextBlock Text="Reset Account Password"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,0,0,12" />
+
+                        <TextBox Text="{Binding ResetUsername}"
+                                 PlaceholderText="Username *"
+                                 Margin="0,0,0,10" />
+
+                        <TextBox Text="{Binding ResetVerificationCode}"
+                                 PlaceholderText="Clinic License Key (DX2-...) or Recovery Code *"
+                                 Margin="0,0,0,10" />
+
+                        <TextBox Text="{Binding ResetNewPassword}"
+                                 PlaceholderText="New Password (min 6 chars) *"
+                                 PasswordChar="•"
+                                 Margin="0,0,0,10" />
+
+                        <TextBox Text="{Binding ResetConfirmPassword}"
+                                 PlaceholderText="Confirm New Password *"
+                                 PasswordChar="•"
+                                 Margin="0,0,0,12" />
+
+                        <TextBlock Text="{Binding ErrorMessage}"
+                                   Foreground="#D32F2F"
+                                   IsVisible="{Binding HasError}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,10" />
+
+                        <Button Classes="primary"
+                                Content="Reset Password"
+                                Command="{Binding ResetPasswordCommand}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Height="42"
+                                Margin="0,4,0,8" />
+
+                        <Button Content="Back to Sign In"
+                                Command="{Binding BackToSignInCommand}"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Foreground="#00897B"
+                                HorizontalAlignment="Center"
+                                Margin="0,0,0,14" />
                     </StackPanel>
 
                     <!-- First-Login Mandatory Password Change -->
