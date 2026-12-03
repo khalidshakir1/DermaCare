@@ -20,6 +20,10 @@ public class CloudLoginResult
     public string? ErrorMessage { get; set; }
     public string? LicenseKey { get; set; }
     public int MaxReceptionists { get; set; } = 3;
+    public string ClinicName { get; set; } = string.Empty;
+    public string Address { get; set; } = string.Empty;
+    public string Phone { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
 }
 
 public static class CloudSyncClient
@@ -59,10 +63,15 @@ public static class CloudSyncClient
             var mustChange = root.TryGetProperty("mustChangePassword", out var mcp) && mcp.GetBoolean();
             string? key = null;
             int seats = 3;
+            string cName = string.Empty, cAddr = string.Empty, cPhone = string.Empty, cEmail = string.Empty;
             if (root.TryGetProperty("clinic", out var clinic))
             {
                 key = clinic.TryGetProperty("licenseKey", out var lk) ? lk.GetString() : null;
                 seats = clinic.TryGetProperty("maxReceptionists", out var mr) ? mr.GetInt32() : 3;
+                cName = clinic.TryGetProperty("clinicName", out var cn) ? cn.GetString() ?? "" : "";
+                cAddr = clinic.TryGetProperty("address", out var ca) ? ca.GetString() ?? "" : "";
+                cPhone = clinic.TryGetProperty("phone", out var cp) ? cp.GetString() ?? "" : "";
+                cEmail = clinic.TryGetProperty("email", out var ce) ? ce.GetString() ?? "" : "";
             }
 
             return new CloudLoginResult
@@ -71,7 +80,11 @@ public static class CloudSyncClient
                 Token = token,
                 MustChangePassword = mustChange,
                 LicenseKey = key,
-                MaxReceptionists = seats
+                MaxReceptionists = seats,
+                ClinicName = cName,
+                Address = cAddr,
+                Phone = cPhone,
+                Email = cEmail
             };
         }
         catch (Exception ex)

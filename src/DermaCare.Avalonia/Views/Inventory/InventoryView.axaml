@@ -79,6 +79,113 @@
                 </Grid>
             </TabItem>
 
+            <!-- Tab 3: Add / Edit Medicine -->
+            <TabItem Header="Add / Edit Medicine" IsVisible="{Binding CanEditInventory}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <Border Classes="card" Margin="16" Padding="20" MaxWidth="820" VerticalAlignment="Top">
+                        <StackPanel Spacing="12">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                                    <Button Content="+ New / Clear Form" Command="{Binding ClearMedicineFormCommand}" />
+                                    <Button Content="Load Selected to Edit" Command="{Binding LoadSelectedMedicineForEditCommand}" />
+                                </StackPanel>
+                                <TextBlock Text="Medicine Catalog Details (Strength/mg, Pack Size &amp; Pricing)" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <Grid ColumnDefinitions="*,16,*">
+                                <StackPanel Grid.Column="0" Spacing="8">
+                                    <Grid ColumnDefinitions="*,10,145">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Medicine Name *" FontSize="11" Opacity="0.7" />
+                                            <TextBox Text="{Binding MedName}" PlaceholderText="Enter medicine name" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="3">
+                                            <TextBlock Text="Strength / mg" FontSize="11" Opacity="0.7" />
+                                            <ComboBox ItemsSource="{Binding Strengths}"
+                                                      Text="{Binding MedStrength}"
+                                                      IsEditable="True"
+                                                      PlaceholderText="Select or enter strength"
+                                                      HorizontalAlignment="Stretch" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <StackPanel Spacing="3">
+                                        <TextBlock Text="Generic / Formula Name" FontSize="11" Opacity="0.7" />
+                                        <TextBox Text="{Binding MedGeneric}" PlaceholderText="Enter generic / formula name" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="3">
+                                        <TextBlock Text="Manufacturer / Brand" FontSize="11" Opacity="0.7" />
+                                        <TextBox Text="{Binding MedCompany}" PlaceholderText="Enter manufacturer / brand" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="3">
+                                        <TextBlock Text="Barcode" FontSize="11" Opacity="0.7" />
+                                        <TextBox Text="{Binding MedBarcode}" PlaceholderText="Scan or enter barcode" />
+                                    </StackPanel>
+                                    <Grid ColumnDefinitions="*,10,*">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Rack / Shelf" FontSize="11" Opacity="0.7" />
+                                            <TextBox Text="{Binding MedRackLocation}" PlaceholderText="Enter rack / shelf" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="3">
+                                            <TextBlock Text="Tax / PCT Code" FontSize="11" Opacity="0.7" />
+                                            <TextBox Text="{Binding MedTaxCode}" PlaceholderText="Optional" />
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Spacing="8">
+                                    <Grid ColumnDefinitions="*,10,*">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Category" FontSize="11" Opacity="0.7" />
+                                            <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding MedCategory}" HorizontalAlignment="Stretch" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="3">
+                                            <TextBlock Text="Unit" FontSize="11" Opacity="0.7" />
+                                            <ComboBox ItemsSource="{Binding Units}" SelectedItem="{Binding MedUnit}" HorizontalAlignment="Stretch" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,10,*,10,*">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Tablets / Units per Pack" FontSize="11" Opacity="0.7" />
+                                            <TextBox Text="{Binding MedPackSize}" PlaceholderText="Units per pack" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="3">
+                                            <TextBlock Text="Min Alert Lvl" FontSize="11" Opacity="0.7" />
+                                            <TextBox Text="{Binding MedMinStock}" PlaceholderText="10" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="4" Spacing="3">
+                                            <TextBlock Text="Reorder Lvl" FontSize="11" Opacity="0.7" />
+                                            <TextBox Text="{Binding MedReorderLevel}" PlaceholderText="20" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,10,*">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Unit Cost (Rs.)" FontSize="11" Opacity="0.7" />
+                                            <TextBox Text="{Binding MedPurchasePrice}" PlaceholderText="0" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="3">
+                                            <TextBlock Text="Unit Sale (Rs.)" FontSize="11" Opacity="0.7" />
+                                            <TextBox Text="{Binding MedSellingPrice}" PlaceholderText="0" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,10,*">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Wholesale (Rs.)" FontSize="11" Opacity="0.7" />
+                                            <TextBox Text="{Binding MedWholesalePrice}" PlaceholderText="0" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="3">
+                                            <TextBlock Text="Max Disc %" FontSize="11" Opacity="0.7" />
+                                            <TextBox Text="{Binding MedMaxDiscount}" PlaceholderText="0" />
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Button Classes="primary" Content="Create New Medicine" Command="{Binding AddMedicineCommand}" />
+                                <Button Content="Update Selected Medicine" Command="{Binding UpdateMedicineCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </ScrollViewer>
+            </TabItem>
+
             <!-- Tab 2: Add Stock -->
             <TabItem Header="Add Stock" IsVisible="{Binding CanEditInventory}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -207,113 +314,6 @@
 
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <Button Classes="primary" Content="Save Stock" Command="{Binding AddStockCommand}" Padding="18,9" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                </ScrollViewer>
-            </TabItem>
-
-            <!-- Tab 3: Add / Edit Medicine -->
-            <TabItem Header="Add / Edit Medicine" IsVisible="{Binding CanEditInventory}">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <Border Classes="card" Margin="16" Padding="20" MaxWidth="820" VerticalAlignment="Top">
-                        <StackPanel Spacing="12">
-                            <DockPanel>
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-                                    <Button Content="+ New / Clear Form" Command="{Binding ClearMedicineFormCommand}" />
-                                    <Button Content="Load Selected to Edit" Command="{Binding LoadSelectedMedicineForEditCommand}" />
-                                </StackPanel>
-                                <TextBlock Text="Medicine Catalog Details (Strength/mg, Pack Size &amp; Pricing)" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            </DockPanel>
-                            <Grid ColumnDefinitions="*,16,*">
-                                <StackPanel Grid.Column="0" Spacing="8">
-                                    <Grid ColumnDefinitions="*,10,145">
-                                        <StackPanel Grid.Column="0" Spacing="3">
-                                            <TextBlock Text="Medicine Name *" FontSize="11" Opacity="0.7" />
-                                            <TextBox Text="{Binding MedName}" PlaceholderText="Enter medicine name" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2" Spacing="3">
-                                            <TextBlock Text="Strength / mg" FontSize="11" Opacity="0.7" />
-                                            <ComboBox ItemsSource="{Binding Strengths}"
-                                                      Text="{Binding MedStrength}"
-                                                      IsEditable="True"
-                                                      PlaceholderText="Select or enter strength"
-                                                      HorizontalAlignment="Stretch" />
-                                        </StackPanel>
-                                    </Grid>
-                                    <StackPanel Spacing="3">
-                                        <TextBlock Text="Generic / Formula Name" FontSize="11" Opacity="0.7" />
-                                        <TextBox Text="{Binding MedGeneric}" PlaceholderText="Enter generic / formula name" />
-                                    </StackPanel>
-                                    <StackPanel Spacing="3">
-                                        <TextBlock Text="Manufacturer / Brand" FontSize="11" Opacity="0.7" />
-                                        <TextBox Text="{Binding MedCompany}" PlaceholderText="Enter manufacturer / brand" />
-                                    </StackPanel>
-                                    <StackPanel Spacing="3">
-                                        <TextBlock Text="Barcode" FontSize="11" Opacity="0.7" />
-                                        <TextBox Text="{Binding MedBarcode}" PlaceholderText="Scan or enter barcode" />
-                                    </StackPanel>
-                                    <Grid ColumnDefinitions="*,10,*">
-                                        <StackPanel Grid.Column="0" Spacing="3">
-                                            <TextBlock Text="Rack / Shelf" FontSize="11" Opacity="0.7" />
-                                            <TextBox Text="{Binding MedRackLocation}" PlaceholderText="Enter rack / shelf" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2" Spacing="3">
-                                            <TextBlock Text="Tax / PCT Code" FontSize="11" Opacity="0.7" />
-                                            <TextBox Text="{Binding MedTaxCode}" PlaceholderText="Optional" />
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2" Spacing="8">
-                                    <Grid ColumnDefinitions="*,10,*">
-                                        <StackPanel Grid.Column="0" Spacing="3">
-                                            <TextBlock Text="Category" FontSize="11" Opacity="0.7" />
-                                            <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding MedCategory}" HorizontalAlignment="Stretch" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2" Spacing="3">
-                                            <TextBlock Text="Unit" FontSize="11" Opacity="0.7" />
-                                            <ComboBox ItemsSource="{Binding Units}" SelectedItem="{Binding MedUnit}" HorizontalAlignment="Stretch" />
-                                        </StackPanel>
-                                    </Grid>
-                                    <Grid ColumnDefinitions="*,10,*,10,*">
-                                        <StackPanel Grid.Column="0" Spacing="3">
-                                            <TextBlock Text="Tablets / Units per Pack" FontSize="11" Opacity="0.7" />
-                                            <TextBox Text="{Binding MedPackSize}" PlaceholderText="Units per pack" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2" Spacing="3">
-                                            <TextBlock Text="Min Alert Lvl" FontSize="11" Opacity="0.7" />
-                                            <TextBox Text="{Binding MedMinStock}" PlaceholderText="10" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="4" Spacing="3">
-                                            <TextBlock Text="Reorder Lvl" FontSize="11" Opacity="0.7" />
-                                            <TextBox Text="{Binding MedReorderLevel}" PlaceholderText="20" />
-                                        </StackPanel>
-                                    </Grid>
-                                    <Grid ColumnDefinitions="*,10,*">
-                                        <StackPanel Grid.Column="0" Spacing="3">
-                                            <TextBlock Text="Unit Cost (Rs.)" FontSize="11" Opacity="0.7" />
-                                            <TextBox Text="{Binding MedPurchasePrice}" PlaceholderText="0" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2" Spacing="3">
-                                            <TextBlock Text="Unit Sale (Rs.)" FontSize="11" Opacity="0.7" />
-                                            <TextBox Text="{Binding MedSellingPrice}" PlaceholderText="0" />
-                                        </StackPanel>
-                                    </Grid>
-                                    <Grid ColumnDefinitions="*,10,*">
-                                        <StackPanel Grid.Column="0" Spacing="3">
-                                            <TextBlock Text="Wholesale (Rs.)" FontSize="11" Opacity="0.7" />
-                                            <TextBox Text="{Binding MedWholesalePrice}" PlaceholderText="0" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2" Spacing="3">
-                                            <TextBlock Text="Max Disc %" FontSize="11" Opacity="0.7" />
-                                            <TextBox Text="{Binding MedMaxDiscount}" PlaceholderText="0" />
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
-                            </Grid>
-                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                <Button Classes="primary" Content="Create New Medicine" Command="{Binding AddMedicineCommand}" />
-                                <Button Content="Update Selected Medicine" Command="{Binding UpdateMedicineCommand}" />
                             </StackPanel>
                         </StackPanel>
                     </Border>

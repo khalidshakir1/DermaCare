@@ -1,22 +1,29 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
 using DermaCare.Avalonia.Helpers;
 using DermaCare.Core.Interfaces;
+using DermaCare.Core.Models;
 
 namespace DermaCare.Avalonia.ViewModels.Auth;
 
 public class LoginViewModel : ViewModelBase
 {
     private readonly IAuthService _authService;
+    private readonly IAdminService _adminService;
     private readonly INavigationService _navigationService;
     private readonly PharmacyPosStore _posStore;
 
     private bool _isRegisterMode;
+    private bool _isChangePasswordMode;
+    private bool _isLicenseLocked;
+    private string _renewalLicenseKey = string.Empty;
     private string _username = string.Empty;
     private string _password = string.Empty;
+    private string _newPassword = string.Empty;
     private string _confirmPassword = string.Empty;
     private string _fullName = string.Empty;
     private string _pmdcNumber = string.Empty;
@@ -29,14 +36,20 @@ public class LoginViewModel : ViewModelBase
     private readonly AsyncRelayCommand _loginCommand;
     private readonly AsyncRelayCommand _registerDoctorCommand;
 
-    public LoginViewModel(IAuthService authService, INavigationService navigationService, PharmacyPosStore posStore)
+    public LoginViewModel(IAuthService authService, IAdminService adminService, INavigationService navigationService, PharmacyPosStore posStore)
     {
         _authService = authService;
+        _adminService = adminService;
         _navigationService = navigationService;
         _posStore = posStore;
 
         _loginCommand = new AsyncRelayCommand(LoginAsync, () => !IsBusy);
         _registerDoctorCommand = new AsyncRelayCommand(RegisterDoctorAsync, () => !IsBusy);
+        CompleteFirstLoginPasswordCommand = new AsyncRelayCommand(CompleteFirstLoginPasswordAsync);
+        ActivateRenewalLicenseCommand = new RelayCommand(ActivateRenewalLicense);
+
+        var lic = _posStore.GetLicenseInfo();
+        _isLicenseLocked = lic.IsTrialExpired || lic.IsLicenseExpired;
 
         ToggleModeCommand = new RelayCommand(() =>
         {
@@ -56,7 +69,31 @@ public class LoginViewModel : ViewModelBase
         }
     }
 
-    public bool IsLoginMode => !IsRegisterMode;
+    public bool IsChangePasswordMode
+    {
+        get => _isChangePasswordMode;
+        set
+        {
+            if (SetProperty(ref _isChangePasswordMode, value))
+                OnPropertyChanged(nameof(IsLoginMode));
+        }
+    }
+
+    public bool IsLicenseLocked
+    {
+        get => _isLicenseLocked;
+        set
+        {
+            if (SetProperty(ref _isLicenseLocked, value))
+                OnPropertyChanged(nameof(IsLoginMode));
+        }
+    }
+
+    public bool IsLoginMode => !IsRegisterMode && !IsChangePasswordMode && !IsLicenseLocked;
+    public string NewPassword { get => _newPassword; set => SetProperty(ref _newPassword, value); }
+    public string RenewalLicenseKey { get => _renewalLicenseKey; set => SetProperty(ref _renewalLicenseKey, value); }
+    public ICommand CompleteFirstLoginPasswordCommand { get; }
+    public ICommand ActivateRenewalLicenseCommand { get; }
     public string LicenseStatusText => _posStore.GetLicenseInfo().StatusBadge;
 
     public string Username
@@ -150,7 +187,76 @@ public class LoginViewModel : ViewModelBase
 
         try
         {
+            var currentLic = _posStore.GetLicenseInfo();
+            if (currentLic.IsTrialExpired || currentLic.IsLicenseExpired)
+            {
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    IsLicenseLocked = true;
+                    ErrorMessage = "License / Trial expired. Enter a new DevStackX license key below.";
+                });
+                return;
+            }
+
             var result = await _authService.LoginAsync(Username, Password);
+            if (!result.Success)
+            {
+                var cloud = await CloudSyncClient.LoginAsync("https://derma.devstackx.com", Username, Password);
+                if (!cloud.Success && (cloud.ErrorMessage?.Contains("Cloud unreachable", StringComparison.OrdinalIgnoreCase) == true))
+                    cloud = await CloudSyncClient.LoginAsync("http://127.0.0.1:5080", Username, Password);
+
+                if (cloud.Success)
+                {
+                    if (!string.IsNullOrWhiteSpace(cloud.LicenseKey) &&
+                        LicenseKeyHelper.TryValidateKey(cloud.LicenseKey, out int seats, out bool pos, out bool inv, out bool app, out bool rep))
+                    {
+                        var lic = _posStore.GetLicenseInfo();
+                        lic.IsActivated = true;
+                        lic.LicenseKey = cloud.LicenseKey;
+                        lic.MaxReceptionists = seats;
+                        lic.EnablePos = pos;
+                        lic.EnableInventory = inv;
+                        lic.EnableAppointments = app;
+                        lic.EnableReports = rep;
+                        lic.IsClinicSetupComplete = true;
+                        _posStore.SaveLicenseInfo(lic);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(cloud.ClinicName))
+                    {
+                        var profile = await _adminService.GetClinicProfileAsync() ?? new ClinicProfile();
+                        profile.ClinicName = cloud.ClinicName;
+                        if (!string.IsNullOrWhiteSpace(cloud.Address)) profile.Address = cloud.Address;
+                        if (!string.IsNullOrWhiteSpace(cloud.Phone)) profile.Phone = cloud.Phone;
+                        if (!string.IsNullOrWhiteSpace(cloud.Email)) profile.Email = cloud.Email;
+                        await _adminService.SaveClinicProfileAsync(profile);
+                    }
+
+                    var roles = await _adminService.GetRolesAsync();
+                    var adminRole = roles.FirstOrDefault(r => r.RoleName.Equals("Admin", StringComparison.OrdinalIgnoreCase)) ?? roles.FirstOrDefault();
+                    if (adminRole is not null)
+                        await _adminService.CreateUserAsync(Username.Trim(), string.IsNullOrWhiteSpace(cloud.ClinicName) ? Username.Trim() : cloud.ClinicName, Password, adminRole.RoleId);
+
+                    if (cloud.MustChangePassword)
+                    {
+                        await Dispatcher.UIThread.InvokeAsync(() =>
+                        {
+                            IsChangePasswordMode = true;
+                            SuccessMessage = "First login detected — please set your new private password.";
+                        });
+                        return;
+                    }
+
+                    result = await _authService.LoginAsync(Username, Password);
+                }
+                else if (cloud.IsPaused)
+                {
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                        ErrorMessage = cloud.ErrorMessage ?? "Your clinic license session is PAUSED by DevStackX (0318-0474733).");
+                    return;
+                }
+            }
+
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 if (!result.Success)
@@ -172,6 +278,89 @@ public class LoginViewModel : ViewModelBase
         {
             IsBusy = false;
         }
+    }
+
+    private void ActivateRenewalLicense()
+    {
+        ErrorMessage = null;
+        SuccessMessage = null;
+
+        if (!LicenseKeyHelper.TryValidateKey(
+                RenewalLicenseKey,
+                out int seats,
+                out bool pos,
+                out bool inv,
+                out bool app,
+                out bool rep,
+                out bool isOffline,
+                out DateTime? expUtc))
+        {
+            ErrorMessage = "Invalid DevStackX license key. Contact DevStackX (0318-0474733).";
+            return;
+        }
+
+        if (expUtc.HasValue && DateTime.UtcNow > expUtc.Value)
+        {
+            ErrorMessage = $"That license key already expired on {expUtc.Value:dd MMM yyyy}.";
+            return;
+        }
+
+        var lic = _posStore.GetLicenseInfo();
+        lic.IsActivated = true;
+        lic.LicenseKey = RenewalLicenseKey.Trim().ToUpperInvariant();
+        lic.MaxReceptionists = seats;
+        lic.EnablePos = pos;
+        lic.EnableInventory = inv;
+        lic.EnableAppointments = app;
+        lic.EnableReports = rep;
+        lic.IsOfflineOnly = isOffline;
+        lic.ExpiresUtc = expUtc;
+        _posStore.SaveLicenseInfo(lic);
+
+        RenewalLicenseKey = string.Empty;
+        IsLicenseLocked = false;
+        OnPropertyChanged(nameof(LicenseStatusText));
+        SuccessMessage = "License renewed! You can now sign in.";
+    }
+
+    private async Task CompleteFirstLoginPasswordAsync()
+    {
+        ErrorMessage = null;
+        if (string.IsNullOrWhiteSpace(NewPassword) || NewPassword.Length < 6 || NewPassword != ConfirmPassword)
+        {
+            ErrorMessage = "Passwords must match and be at least 6 characters.";
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(CloudSyncClient.ActiveToken))
+        {
+            var res = await CloudSyncClient.ChangePasswordAsync(CloudSyncClient.ActiveServerUrl, CloudSyncClient.ActiveToken, NewPassword);
+            if (!res.Success)
+            {
+                ErrorMessage = res.ErrorMessage;
+                return;
+            }
+        }
+
+        // Provision/update local user password or sign in
+        var login = await _authService.LoginAsync(Username, Password);
+        if (!login.Success)
+        {
+            var roles = await _adminService.GetRolesAsync();
+            var adminRole = roles.FirstOrDefault(r => r.RoleName.Equals("Admin", StringComparison.OrdinalIgnoreCase)) ?? roles.FirstOrDefault();
+            if (adminRole is not null)
+                await _adminService.CreateUserAsync(Username.Trim(), Username.Trim(), NewPassword, adminRole.RoleId);
+            login = await _authService.LoginAsync(Username, NewPassword);
+        }
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            IsChangePasswordMode = false;
+            Password = string.Empty;
+            NewPassword = string.Empty;
+            ConfirmPassword = string.Empty;
+            _navigationService.NavigateTo<DashboardViewModel>();
+        });
     }
 
     private async Task RegisterDoctorAsync()

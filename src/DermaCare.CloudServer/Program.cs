@@ -51,7 +51,8 @@ app.MapPost("/api/admin/clinics", (HttpRequest req, CreateClinicRequest body, Cl
             body.ClinicName, body.Address ?? "", body.Phone ?? "", body.Email ?? "",
             body.OwnerUsername, body.TempPassword,
             body.MaxReceptionists, body.IsTrial,
-            body.EnablePos, body.EnableInventory, body.EnableAppointments, body.EnableReports);
+            body.EnablePos, body.EnableInventory, body.EnableAppointments, body.EnableReports,
+            body.IsOfflineOnly, body.DurationMonths);
         return Results.Ok(created);
     }
     catch (Exception ex)
@@ -174,7 +175,8 @@ public record CreateClinicRequest(
     string ClinicName, string? Address, string? Phone, string? Email,
     string OwnerUsername, string TempPassword,
     int MaxReceptionists = 1, bool IsTrial = false,
-    bool EnablePos = true, bool EnableInventory = true, bool EnableAppointments = true, bool EnableReports = true);
+    bool EnablePos = true, bool EnableInventory = true, bool EnableAppointments = true, bool EnableReports = true,
+    bool IsOfflineOnly = false, int DurationMonths = 12);
 public record UpdateLicenseRequest(
     int MaxReceptionists, bool IsTrial,
     bool EnablePos, bool EnableInventory, bool EnableAppointments, bool EnableReports);

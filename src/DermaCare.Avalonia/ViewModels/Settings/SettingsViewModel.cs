@@ -75,9 +75,17 @@ public class SettingsViewModel : ViewModelBase
                     out bool pos,
                     out bool inv,
                     out bool app,
-                    out bool rep))
+                    out bool rep,
+                    out bool isOffline,
+                    out DateTime? expUtc))
             {
                 StatusMessage = "Invalid DevStackX license key. Contact DevStackX (0318-0474733).";
+                return;
+            }
+
+            if (expUtc.HasValue && DateTime.UtcNow > expUtc.Value)
+            {
+                StatusMessage = $"This license key expired on {expUtc.Value:dd MMM yyyy}. Contact DevStackX (0318-0474733).";
                 return;
             }
 
@@ -88,9 +96,13 @@ public class SettingsViewModel : ViewModelBase
             LicenseInfo.EnableInventory = inv;
             LicenseInfo.EnableAppointments = app;
             LicenseInfo.EnableReports = rep;
+            LicenseInfo.IsOfflineOnly = isOffline;
+            LicenseInfo.ExpiresUtc = expUtc;
             _posStore.SaveLicenseInfo(LicenseInfo);
             OnPropertyChanged(nameof(LicenseInfo));
-            StatusMessage = $"License activated! ({seats} Receptionist seat(s), POS:{pos}, Inv:{inv}, Appt:{app}, Reports:{rep}).";
+            var modeText = isOffline ? "Offline Desktop Only" : "Online + Mobile";
+            var expText = expUtc.HasValue ? expUtc.Value.ToString("dd MMM yyyy") : "Lifetime";
+            StatusMessage = $"License activated! ({modeText}, {seats} Receptionist(s), Valid until: {expText}).";
         });
         ResetToTrialCommand = new RelayCommand(() =>
         {

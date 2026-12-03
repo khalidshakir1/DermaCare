@@ -31,7 +31,7 @@
                                Margin="0,0,0,4" />
 
                     <!-- Sign In Mode -->
-                    <StackPanel>
+                    <StackPanel IsVisible="{Binding IsLoginMode}">
                         <TextBlock Text="Sign in to continue"
                                    FontSize="13"
                                    HorizontalAlignment="Center"
@@ -71,6 +71,75 @@
                                 HorizontalContentAlignment="Center"
                                 Height="42"
                                 Margin="0,4,0,18" />
+                    </StackPanel>
+
+                    <!-- First-Login Mandatory Password Change -->
+                    <StackPanel IsVisible="{Binding IsChangePasswordMode}">
+                        <TextBlock Text="First Login: Set Your Private Password"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Foreground="#EF6C00"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,0,0,14" />
+
+                        <TextBox Text="{Binding NewPassword}"
+                                 PlaceholderText="New Password (min 6 chars)"
+                                 PasswordChar="•"
+                                 Margin="0,0,0,12" />
+
+                        <TextBox Text="{Binding ConfirmPassword}"
+                                 PlaceholderText="Confirm New Password"
+                                 PasswordChar="•"
+                                 Margin="0,0,0,14" />
+
+                        <TextBlock Text="{Binding ErrorMessage}"
+                                   Foreground="#D32F2F"
+                                   IsVisible="{Binding HasError}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,12" />
+
+                        <Button Classes="primary"
+                                Content="Save Password &amp; Continue"
+                                Command="{Binding CompleteFirstLoginPasswordCommand}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Height="42"
+                                Margin="0,4,0,18" />
+                    </StackPanel>
+
+                    <!-- Expired Trial / License Renewal Lock Screen -->
+                    <StackPanel IsVisible="{Binding IsLicenseLocked}">
+                        <TextBlock Text="License / Trial Expired"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   Foreground="#D32F2F"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,0,0,6" />
+                        <TextBlock Text="Your software license has expired. Contact DevStackX (0318-0474733) to get a new license key and enter it below to unlock."
+                                   FontSize="12"
+                                   Opacity="0.8"
+                                   TextWrapping="Wrap"
+                                   TextAlignment="Center"
+                                   Margin="0,0,0,14" />
+
+                        <TextBox Text="{Binding RenewalLicenseKey}"
+                                 PlaceholderText="Enter New License Key (DX2-...)"
+                                 Margin="0,0,0,12" />
+
+                        <TextBlock Text="{Binding ErrorMessage}"
+                                   Foreground="#D32F2F"
+                                   IsVisible="{Binding HasError}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,10" />
+
+                        <Button Classes="primary"
+                                Content="Activate New License"
+                                Command="{Binding ActivateRenewalLicenseCommand}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Height="42"
+                                Margin="0,4,0,18" />
+                    </StackPanel>
 
                         <!-- DevStackX Branding & Contact -->
                         <Border BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
@@ -88,7 +157,6 @@
                                            HorizontalAlignment="Center" />
                             </StackPanel>
                         </Border>
-                    </StackPanel>
                 </StackPanel>
             </Border>
         </ScrollViewer>

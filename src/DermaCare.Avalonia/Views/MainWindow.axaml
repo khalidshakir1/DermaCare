@@ -5,7 +5,8 @@
         x:Class="DermaCare.Avalonia.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="DermaCare Clinic Management"
-        Width="1260" Height="780"
+        Width="1360" Height="820"
+        MinWidth="1100" MinHeight="680"
         WindowStartupLocation="CenterScreen">
 
     <Window.KeyBindings>
@@ -55,6 +56,7 @@
                     <TextBlock Text="{Binding CurrentUserDisplay}"
                                FontSize="13"
                                Opacity="0.8"
+                               TextWrapping="Wrap"
                                Margin="8,0,8,14" />
                 </StackPanel>
 

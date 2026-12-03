@@ -16,6 +16,8 @@ public class ClinicRecord
     public bool MustChangePassword { get; set; } = true;
     public string LicenseKey { get; set; } = string.Empty;
     public bool IsTrial { get; set; }
+    public bool IsOfflineOnly { get; set; }
+    public int DurationMonths { get; set; } = 12;
     public DateTime TrialEndsUtc { get; set; }
     public bool IsPaused { get; set; }
     public int MaxReceptionists { get; set; } = 1;
@@ -57,6 +59,8 @@ public class CloudDb
                 MustChangePassword INTEGER NOT NULL DEFAULT 1,
                 LicenseKey TEXT NOT NULL,
                 IsTrial INTEGER NOT NULL DEFAULT 0,
+                IsOfflineOnly INTEGER NOT NULL DEFAULT 0,
+                DurationMonths INTEGER NOT NULL DEFAULT 12,
                 TrialEndsUtc TEXT NOT NULL,
                 IsPaused INTEGER NOT NULL DEFAULT 0,
                 MaxReceptionists INTEGER NOT NULL DEFAULT 1,
@@ -83,6 +87,22 @@ public class CloudDb
             );
             """;
         cmd.ExecuteNonQuery();
+
+        // Safe column migration for existing cloud DBs
+        foreach (var colSql in new[]
+        {
+            "ALTER TABLE Clinics ADD COLUMN IsOfflineOnly INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE Clinics ADD COLUMN DurationMonths INTEGER NOT NULL DEFAULT 12"
+        })
+        {
+            try
+            {
+                using var alter = conn.CreateCommand();
+                alter.CommandText = colSql;
+                alter.ExecuteNonQuery();
+            }
+            catch { /* Column already exists */ }
+        }
     }
 
     public static string HashPassword(string password)
@@ -91,11 +111,16 @@ public class CloudDb
         return Convert.ToHexString(bytes);
     }
 
-    public static string GenerateSignedLicenseKey(int seats, bool pos, bool inv, bool appt, bool rep)
+    public static string GenerateSignedLicenseKey(int seats, bool pos, bool inv, bool appt, bool rep, bool isOfflineOnly = false, int durationMonths = 12)
     {
         int clamped = Math.Clamp(seats, 1, 3);
         var flags = $"{(pos ? 'P' : 'X')}{(inv ? 'I' : 'X')}{(appt ? 'A' : 'X')}{(rep ? 'R' : 'X')}";
-        var payload = $"DX1-{clamped}R-{flags}";
+        var mode = isOfflineOnly ? "OFF" : "ONL";
+        var exp = durationMonths <= 0
+            ? "LIFE"
+            : DateTime.UtcNow.AddMonths(durationMonths).ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
+        var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(2));
+        var payload = $"DX2-{clamped}R-{flags}-{mode}-{exp}-{nonce}";
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(SigningSecret));
         var sig = Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(payload)))[..12];
         return $"{payload}-{sig}";
@@ -135,11 +160,12 @@ public class CloudDb
         string clinicName, string address, string phone, string email,
         string ownerUsername, string tempPassword,
         int maxReceptionists, bool isTrial,
-        bool pos, bool inv, bool appt, bool rep)
+        bool pos, bool inv, bool appt, bool rep,
+        bool isOfflineOnly = false, int durationMonths = 12)
     {
-        var key = GenerateSignedLicenseKey(maxReceptionists, pos, inv, appt, rep);
+        var key = GenerateSignedLicenseKey(maxReceptionists, pos, inv, appt, rep, isOfflineOnly, durationMonths);
         var now = DateTime.UtcNow;
-        var trialEnd = now.AddDays(14);
+        var trialEnd = isTrial ? now.AddDays(14) : (durationMonths <= 0 ? DateTime.MaxValue : now.AddMonths(durationMonths));
 
         using var conn = new SqliteConnection(_connStr);
         conn.Open();
@@ -147,11 +173,11 @@ public class CloudDb
         cmd.CommandText = """
             INSERT INTO Clinics (
                 ClinicName, Address, Phone, Email, OwnerUsername, PasswordHash, MustChangePassword,
-                LicenseKey, IsTrial, TrialEndsUtc, IsPaused, MaxReceptionists,
+                LicenseKey, IsTrial, IsOfflineOnly, DurationMonths, TrialEndsUtc, IsPaused, MaxReceptionists,
                 EnablePos, EnableInventory, EnableAppointments, EnableReports, CreatedAt
             ) VALUES (
                 $cn, $ad, $ph, $em, $ou, $pw, 1,
-                $lk, $tr, $te, 0, $mr,
+                $lk, $tr, $off, $dur, $te, 0, $mr,
                 $pos, $inv, $app, $rep, $ca
             );
             SELECT last_insert_rowid();
@@ -164,6 +190,8 @@ public class CloudDb
         cmd.Parameters.AddWithValue("$pw", HashPassword(tempPassword));
         cmd.Parameters.AddWithValue("$lk", key);
         cmd.Parameters.AddWithValue("$tr", isTrial ? 1 : 0);
+        cmd.Parameters.AddWithValue("$off", isOfflineOnly ? 1 : 0);
+        cmd.Parameters.AddWithValue("$dur", durationMonths);
         cmd.Parameters.AddWithValue("$te", trialEnd.ToString("O"));
         cmd.Parameters.AddWithValue("$mr", Math.Clamp(maxReceptionists, 1, 3));
         cmd.Parameters.AddWithValue("$pos", pos ? 1 : 0);
@@ -184,7 +212,7 @@ public class CloudDb
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT ClinicId, ClinicName, Address, Phone, Email, OwnerUsername, MustChangePassword,
-                   LicenseKey, IsTrial, TrialEndsUtc, IsPaused, MaxReceptionists,
+                   LicenseKey, IsTrial, IsOfflineOnly, DurationMonths, TrialEndsUtc, IsPaused, MaxReceptionists,
                    EnablePos, EnableInventory, EnableAppointments, EnableReports, LastSyncUtc, CreatedAt
             FROM Clinics ORDER BY ClinicId DESC
             """;
@@ -200,7 +228,7 @@ public class CloudDb
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT ClinicId, ClinicName, Address, Phone, Email, OwnerUsername, MustChangePassword,
-                   LicenseKey, IsTrial, TrialEndsUtc, IsPaused, MaxReceptionists,
+                   LicenseKey, IsTrial, IsOfflineOnly, DurationMonths, TrialEndsUtc, IsPaused, MaxReceptionists,
                    EnablePos, EnableInventory, EnableAppointments, EnableReports, LastSyncUtc, CreatedAt
             FROM Clinics WHERE ClinicId = $id
             """;
@@ -216,7 +244,7 @@ public class CloudDb
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT ClinicId, ClinicName, Address, Phone, Email, OwnerUsername, MustChangePassword,
-                   LicenseKey, IsTrial, TrialEndsUtc, IsPaused, MaxReceptionists,
+                   LicenseKey, IsTrial, IsOfflineOnly, DurationMonths, TrialEndsUtc, IsPaused, MaxReceptionists,
                    EnablePos, EnableInventory, EnableAppointments, EnableReports, LastSyncUtc, CreatedAt
             FROM Clinics WHERE LOWER(OwnerUsername) = LOWER($u) AND PasswordHash = $p
             """;
@@ -269,6 +297,22 @@ public class CloudDb
         cmd.Parameters.AddWithValue("$rep", rep ? 1 : 0);
         cmd.Parameters.AddWithValue("$id", clinicId);
         cmd.ExecuteNonQuery();
+
+        // Safe column migration for existing cloud DBs
+        foreach (var colSql in new[]
+        {
+            "ALTER TABLE Clinics ADD COLUMN IsOfflineOnly INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE Clinics ADD COLUMN DurationMonths INTEGER NOT NULL DEFAULT 12"
+        })
+        {
+            try
+            {
+                using var alter = conn.CreateCommand();
+                alter.CommandText = colSql;
+                alter.ExecuteNonQuery();
+            }
+            catch { /* Column already exists */ }
+        }
     }
 
     public void SaveSnapshot(int clinicId, string payloadJson)
@@ -287,6 +331,22 @@ public class CloudDb
         cmd.Parameters.AddWithValue("$json", payloadJson);
         cmd.Parameters.AddWithValue("$dt", now);
         cmd.ExecuteNonQuery();
+
+        // Safe column migration for existing cloud DBs
+        foreach (var colSql in new[]
+        {
+            "ALTER TABLE Clinics ADD COLUMN IsOfflineOnly INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE Clinics ADD COLUMN DurationMonths INTEGER NOT NULL DEFAULT 12"
+        })
+        {
+            try
+            {
+                using var alter = conn.CreateCommand();
+                alter.CommandText = colSql;
+                alter.ExecuteNonQuery();
+            }
+            catch { /* Column already exists */ }
+        }
     }
 
     public (string? PayloadJson, DateTime? UpdatedAtUtc) GetSnapshot(int clinicId)
@@ -312,14 +372,16 @@ public class CloudDb
         MustChangePassword = r.GetInt32(6) == 1,
         LicenseKey = r.GetString(7),
         IsTrial = r.GetInt32(8) == 1,
-        TrialEndsUtc = DateTime.TryParse(r.GetString(9), out var te) ? te : DateTime.UtcNow,
-        IsPaused = r.GetInt32(10) == 1,
-        MaxReceptionists = r.GetInt32(11),
-        EnablePos = r.GetInt32(12) == 1,
-        EnableInventory = r.GetInt32(13) == 1,
-        EnableAppointments = r.GetInt32(14) == 1,
-        EnableReports = r.GetInt32(15) == 1,
-        LastSyncUtc = r.IsDBNull(16) ? null : DateTime.TryParse(r.GetString(16), out var ls) ? ls : null,
-        CreatedAt = DateTime.TryParse(r.GetString(17), out var ca) ? ca : DateTime.UtcNow
+        IsOfflineOnly = r.GetInt32(9) == 1,
+        DurationMonths = r.GetInt32(10),
+        TrialEndsUtc = DateTime.TryParse(r.GetString(11), out var te) ? te : DateTime.UtcNow,
+        IsPaused = r.GetInt32(12) == 1,
+        MaxReceptionists = r.GetInt32(13),
+        EnablePos = r.GetInt32(14) == 1,
+        EnableInventory = r.GetInt32(15) == 1,
+        EnableAppointments = r.GetInt32(16) == 1,
+        EnableReports = r.GetInt32(17) == 1,
+        LastSyncUtc = r.IsDBNull(18) ? null : DateTime.TryParse(r.GetString(18), out var ls) ? ls : null,
+        CreatedAt = DateTime.TryParse(r.GetString(19), out var ca) ? ca : DateTime.UtcNow
     };
 }

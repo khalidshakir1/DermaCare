@@ -57,13 +57,16 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.ShutdownRequested += (_, _) => Log.CloseAndFlush();
+            desktop.ShutdownMode = global::Avalonia.Controls.ShutdownMode.OnExplicitShutdown;
             var splash = new SplashWindow();
             desktop.MainWindow = splash;
+            splash.Show();
             _ = InitializeDatabaseAsync(configuration);
             splash.StartAndTransition(() =>
             {
                 var main = Services.GetRequiredService<MainWindow>();
                 desktop.MainWindow = main;
+                desktop.ShutdownMode = global::Avalonia.Controls.ShutdownMode.OnMainWindowClose;
                 main.Show();
                 splash.Close();
             });

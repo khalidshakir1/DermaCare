@@ -55,7 +55,8 @@
           <div><label>Initial Owner Username *</label><input id="cu" placeholder="e.g. skinclinic" /></div>
           <div><label>Initial Temp Password *</label><input id="cw" placeholder="Temp password (must change on 1st login)" /></div>
           <div><label>Receptionist Seats</label><select id="cs"><option value="1">1 Receptionist</option><option value="2">2 Receptionists</option><option value="3">3 Receptionists</option></select></div>
-          <div><label>Mode</label><select id="ct"><option value="0">Licensed (Full Activation)</option><option value="1">14-Day Trial</option></select></div>
+          <div><label>Mode</label><select id="ct"><option value="0">Online + Cloud + Mobile</option><option value="2">Offline Desktop Only</option><option value="1">14-Day Trial</option></select></div>
+          <div><label>License Duration</label><select id="cd"><option value="1">1 Month</option><option value="3">3 Months</option><option value="6">6 Months</option><option value="12" selected>1 Year</option><option value="0">Lifetime</option></select></div>
         </div>
         <div style="margin:12px 0;display:flex;gap:16px;flex-wrap:wrap;font-size:13px;">
           <label><input type="checkbox" id="mp" checked style="width:auto" /> POS &amp; Billing</label>
@@ -75,7 +76,7 @@
         <div style="overflow-x:auto;">
           <table>
             <thead>
-              <tr><th>Clinic</th><th>Owner User</th><th>License Key</th><th>Seats</th><th>Modules</th><th>Status</th><th>Last Sync</th><th>Action</th></tr>
+              <tr><th>Clinic</th><th>Owner User</th><th>License Key</th><th>Mode &amp; Duration</th><th>Seats</th><th>Modules</th><th>Status</th><th>Last Sync</th><th>Action</th></tr>
             </thead>
             <tbody id="rows"></tbody>
           </table>
@@ -122,18 +123,23 @@
       const r = await fetch('/api/admin/clinics', { headers: { Authorization: 'Bearer ' + token } });
       if (r.status === 401) { logout(); return; }
       const list = await r.json();
-      rows.innerHTML = list.map(c => `
+      rows.innerHTML = list.map(c => {
+        const modeTxt = c.isTrial ? 'TRIAL (14d)' : (c.isOfflineOnly ? 'OFFLINE ONLY' : 'ONLINE + MOBILE');
+        const durTxt = c.isTrial ? '14 Days' : (c.durationMonths <= 0 ? 'Lifetime' : `${c.durationMonths} Month(s)`);
+        const expTxt = (!c.isTrial && c.durationMonths <= 0) ? 'No Expiry' : `Exp: ${new Date(c.trialEndsUtc).toLocaleDateString()}`;
+        return `
         <tr>
           <td><strong>${c.clinicName}</strong><br><small>${c.phone}</small></td>
           <td>${c.ownerUsername}<br><small>${c.mustChangePassword ? 'Temp Pass (Not Changed)' : 'Password Set'}</small></td>
-          <td><code>${c.licenseKey}</code><br><small>${c.isTrial ? 'TRIAL' : 'LICENSED'}</small></td>
+          <td><code>${c.licenseKey}</code></td>
+          <td><strong>${modeTxt}</strong><br><small>${durTxt} • ${expTxt}</small></td>
           <td>${c.maxReceptionists}</td>
           <td>${[c.enablePos?'POS':'', c.enableInventory?'INV':'', c.enableAppointments?'APPT':'', c.enableReports?'REP':''].filter(Boolean).join(', ')}</td>
           <td><span class="badge ${c.isPaused ? 'paused' : 'active'}">${c.isPaused ? 'PAUSED' : 'ACTIVE'}</span></td>
           <td>${c.lastSyncUtc ? new Date(c.lastSyncUtc).toLocaleString() : 'Never'}</td>
           <td><button class="${c.isPaused ? 'ok' : 'warn'}" onclick="togglePause(${c.clinicId})">${c.isPaused ? 'Resume' : 'Pause'}</button></td>
-        </tr>
-      `).join('');
+        </tr>`;
+      }).join('');
     }
 
     async function createClinic() {
@@ -144,6 +150,7 @@
           clinicName: cn.value, address: ca.value, phone: cp.value, email: ce.value,
           ownerUsername: cu.value, tempPassword: cw.value,
           maxReceptionists: parseInt(cs.value), isTrial: ct.value === '1',
+          isOfflineOnly: ct.value === '2', durationMonths: parseInt(cd.value),
           enablePos: mp.checked, enableInventory: mi.checked, enableAppointments: ma.checked, enableReports: mr.checked
         })
       });

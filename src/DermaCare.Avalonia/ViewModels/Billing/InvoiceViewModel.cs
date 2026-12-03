@@ -324,9 +324,17 @@ public class InvoiceViewModel : ViewModelBase
                 _applyItemDiscountCommand.NotifyCanExecuteChanged();
                 if (value is not null)
                 {
-                    ItemUnitPrice = value.UnitPrice;
-                    ItemDiscountAmount = value.DiscountAmount;
-                    ItemDiscountPercent = value.DiscountPercent;
+                    _isLoadingLineItem = true;
+                    try
+                    {
+                        ItemUnitPrice = value.UnitPrice;
+                        ItemDiscountAmount = value.DiscountAmount;
+                        ItemDiscountPercent = value.DiscountPercent;
+                    }
+                    finally
+                    {
+                        _isLoadingLineItem = false;
+                    }
                 }
                 OnPropertyChanged(nameof(HasSelectedLineItem));
             }
@@ -335,9 +343,34 @@ public class InvoiceViewModel : ViewModelBase
 
     public bool HasSelectedLineItem => SelectedLineItem is not null;
     private decimal _itemUnitPrice;
-    public decimal ItemUnitPrice { get => _itemUnitPrice; set => SetProperty(ref _itemUnitPrice, value); }
-    public decimal ItemDiscountAmount { get => _itemDiscountAmount; set => SetProperty(ref _itemDiscountAmount, value); }
-    public decimal ItemDiscountPercent { get => _itemDiscountPercent; set => SetProperty(ref _itemDiscountPercent, value); }
+    private bool _isLoadingLineItem;
+    public decimal ItemUnitPrice
+    {
+        get => _itemUnitPrice;
+        set
+        {
+            if (SetProperty(ref _itemUnitPrice, value) && !_isLoadingLineItem && SelectedLineItem is not null)
+                ApplyItemDiscount();
+        }
+    }
+    public decimal ItemDiscountAmount
+    {
+        get => _itemDiscountAmount;
+        set
+        {
+            if (SetProperty(ref _itemDiscountAmount, value) && !_isLoadingLineItem && SelectedLineItem is not null)
+                ApplyItemDiscount();
+        }
+    }
+    public decimal ItemDiscountPercent
+    {
+        get => _itemDiscountPercent;
+        set
+        {
+            if (SetProperty(ref _itemDiscountPercent, value) && !_isLoadingLineItem && SelectedLineItem is not null)
+                ApplyItemDiscount();
+        }
+    }
 
     public decimal InitialPaymentAmount
     {
@@ -839,20 +872,37 @@ public class InvoiceViewModel : ViewModelBase
             }
         }
 
-        SelectedLineItem.UnitPrice = Math.Max(0m, ItemUnitPrice);
-        SelectedLineItem.DiscountAmount = requestedAmt;
-        SelectedLineItem.DiscountPercent = requestedPct;
+        var updated = new InvoiceItem
+        {
+            InvoiceId = SelectedLineItem.InvoiceId,
+            ItemType = SelectedLineItem.ItemType,
+            MedicineId = SelectedLineItem.MedicineId,
+            ServiceId = SelectedLineItem.ServiceId,
+            Description = SelectedLineItem.Description,
+            Quantity = SelectedLineItem.Quantity,
+            UnitPrice = Math.Max(0m, ItemUnitPrice),
+            DiscountAmount = requestedAmt,
+            DiscountPercent = requestedPct
+        };
 
         var idx = LineItems.IndexOf(SelectedLineItem);
         if (idx >= 0)
         {
-            var updated = SelectedLineItem;
-            LineItems[idx] = updated;
-            SelectedLineItem = updated;
+            _isLoadingLineItem = true;
+            try
+            {
+                LineItems.RemoveAt(idx);
+                LineItems.Insert(idx, updated);
+                SelectedLineItem = updated;
+            }
+            finally
+            {
+                _isLoadingLineItem = false;
+            }
         }
 
         NotifyTotalsChanged();
-        StatusMessage = $"Updated '{SelectedLineItem.Description}': Rate Rs. {SelectedLineItem.UnitPrice:N0}, Disc Rs. {SelectedLineItem.EffectiveDiscount:N0}.";
+        StatusMessage = $"Updated '{updated.Description}': Rate Rs. {updated.UnitPrice:N0}, Disc Rs. {updated.EffectiveDiscount:N0}.";
     }
 
     public async Task<List<MedicineSearchDetailRow>> BuildMedicineSearchRowsAsync(string? initialFilter = null)
@@ -1055,6 +1105,13 @@ public class InvoiceViewModel : ViewModelBase
         if (SelectedInvoice is null) return;
         try
         {
+            if (SelectedInvoice.Status == InvoiceStatus.Void)
+            {
+                StatusMessage = $"Bill {SelectedInvoice.BillNumber} is already returned/voided.";
+                return;
+            }
+
+            var reason = string.IsNullOrWhiteSpace(ReturnReason) ? "Returned by customer" : ReturnReason.Trim();
             var retLines = SelectedInvoice.Items
                 .Where(i => i.MedicineId.HasValue)
                 .Select(i => new SaleReturnLine
@@ -1067,30 +1124,38 @@ public class InvoiceViewModel : ViewModelBase
                 })
                 .ToList();
 
-            if (retLines.Count == 0)
+            string returnRef = "VOID";
+            if (retLines.Count > 0)
             {
-                StatusMessage = $"Bill {SelectedInvoice.BillNumber} has no medicine items to return.";
-                return;
+                var res = await _posStore.ProcessSaleReturnAsync(
+                    _db,
+                    SelectedInvoice.InvoiceId,
+                    SelectedInvoice.BillNumber,
+                    isReceiptless: false,
+                    retLines,
+                    reason,
+                    _session.CurrentUser?.UserId ?? 0);
+
+                if (!res.Success)
+                {
+                    StatusMessage = res.ErrorMessage;
+                    return;
+                }
+                returnRef = res.Data ?? "RET";
             }
 
-            var res = await _posStore.ProcessSaleReturnAsync(
-                _db,
-                SelectedInvoice.InvoiceId,
-                SelectedInvoice.BillNumber,
-                isReceiptless: false,
-                retLines,
-                string.IsNullOrWhiteSpace(ReturnReason) ? "Returned by customer" : ReturnReason,
-                _session.CurrentUser?.UserId ?? 0);
-
-            if (!res.Success)
+            var dbInv = await _db.Invoices.FindAsync(SelectedInvoice.InvoiceId);
+            if (dbInv is not null)
             {
-                StatusMessage = res.ErrorMessage;
-                return;
+                dbInv.Status = InvoiceStatus.Void;
+                dbInv.Notes = string.IsNullOrWhiteSpace(dbInv.Notes)
+                    ? $"RETURNED ({returnRef}): {reason}"
+                    : $"{dbInv.Notes} | RETURNED ({returnRef}): {reason}";
+                await _db.SaveChangesAsync();
             }
 
-            _allMedicines = (await _inventoryService.GetMedicinesAsync()).ToList();
-            FilterMedicines();
-            StatusMessage = $"Return {res.Data} processed for {SelectedInvoice.BillNumber}; stock restored.";
+            await InitializeAsync();
+            StatusMessage = $"Bill {SelectedInvoice?.BillNumber} marked RETURNED ({returnRef}) and stock restored.";
         }
         catch (Exception ex)
         {

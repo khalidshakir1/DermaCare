@@ -12,7 +12,7 @@
         <KeyBinding Gesture="Escape" Command="{Binding DismissSearchDropdownCommand}" />
     </UserControl.KeyBindings>
 
-    <Grid Margin="16" ColumnDefinitions="1.25*,16,*">
+    <Grid Margin="16" ColumnDefinitions="1.12*,14,*">
 
         <!-- Left: Keyboard-First POS & Create Bill -->
         <Border Grid.Column="0"
@@ -74,7 +74,7 @@
                             </StackPanel>
                             <TextBox x:Name="PosScanBox"
                                      Text="{Binding PosScanText}"
-                                     PlaceholderText="Enter medicine name, formula, or scan barcode"
+                                     PlaceholderText="Search medicine / barcode"
                                      KeyDown="PosScanBox_OnKeyDown">
                                 <TextBox.KeyBindings>
                                     <KeyBinding Gesture="Down" Command="{Binding SelectNextSearchResultCommand}" />
@@ -164,11 +164,11 @@
                               SelectionMode="Single"
                               Height="160">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Item" Binding="{Binding Description}" MinWidth="160" Width="*" x:DataType="models:InvoiceItem" />
+                            <DataGridTextColumn Header="Item" Binding="{Binding Description}" MinWidth="165" Width="*" x:DataType="models:InvoiceItem" />
                             <DataGridTextColumn Header="Rate (Rs.)" Binding="{Binding UnitPrice, StringFormat='Rs. {0:N0}'}" MinWidth="85" Width="Auto" x:DataType="models:InvoiceItem" />
                             <DataGridTextColumn Header="Qty" Binding="{Binding Quantity}" MinWidth="55" Width="Auto" x:DataType="models:InvoiceItem" />
                             <DataGridTextColumn Header="Discount" Binding="{Binding EffectiveDiscount, StringFormat='Rs. {0:N0}'}" MinWidth="85" Width="Auto" x:DataType="models:InvoiceItem" />
-                            <DataGridTextColumn Header="Line Total" Binding="{Binding LineTotal, StringFormat='Rs. {0:N0}'}" MinWidth="95" Width="Auto" x:DataType="models:InvoiceItem" />
+                            <DataGridTextColumn Header="Line Total" Binding="{Binding LineTotal, StringFormat='Rs. {0:N0}'}" MinWidth="105" Width="Auto" x:DataType="models:InvoiceItem" />
                             <DataGridTemplateColumn Header="Adjust" MinWidth="120" Width="Auto">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="models:InvoiceItem">
@@ -253,6 +253,7 @@
                                    FontWeight="SemiBold"
                                    Foreground="#00796B"
                                    VerticalAlignment="Bottom"
+                                   TextWrapping="Wrap"
                                    Margin="4,0,0,6" />
                     </StackPanel>
 
@@ -261,10 +262,14 @@
                             <Button Content="Save Bill" Command="{Binding CreateInvoiceCommand}" />
                             <Button Classes="primary" Content="{Binding PrimaryCheckoutText}" Command="{Binding PayFullAndCreateCommand}" />
                         </StackPanel>
-                        <TextBlock Text="{Binding DraftTotal, StringFormat='Net Total: Rs. {0:N2}'}"
-                                   FontSize="18"
-                                   FontWeight="Bold"
-                                   VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding DraftSubtotal, StringFormat='Subtotal: Rs. {0:N2}'}"
+                                       FontSize="12"
+                                       Opacity="0.75" />
+                            <TextBlock Text="{Binding DraftTotal, StringFormat='Net Total: Rs. {0:N2}'}"
+                                       FontSize="18"
+                                       FontWeight="Bold" />
+                        </StackPanel>
                     </DockPanel>
                 </StackPanel>
             </ScrollViewer>
@@ -287,12 +292,12 @@
                           HorizontalScrollBarVisibility="Auto"
                           Height="240">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Bill #" Binding="{Binding BillNumber}" MinWidth="95" Width="Auto" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Customer" Binding="{Binding DisplayCustomerName}" MinWidth="130" Width="*" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Date" Binding="{Binding IssuedAt, StringFormat='dd/MM/yyyy'}" MinWidth="95" Width="Auto" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Total" Binding="{Binding TotalAmount, StringFormat='Rs. {0:N0}'}" MinWidth="85" Width="Auto" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Paid" Binding="{Binding PaidAmount, StringFormat='Rs. {0:N0}'}" MinWidth="85" Width="Auto" x:DataType="models:Invoice" />
-                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" MinWidth="90" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Bill #" Binding="{Binding BillNumber}" MinWidth="92" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Customer" Binding="{Binding DisplayCustomerName}" MinWidth="135" Width="*" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Date" Binding="{Binding IssuedAt, StringFormat='dd/MM/yyyy'}" MinWidth="98" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Total" Binding="{Binding TotalAmount, StringFormat='Rs. {0:N0}'}" MinWidth="92" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Paid" Binding="{Binding PaidAmount, StringFormat='Rs. {0:N0}'}" MinWidth="92" Width="Auto" x:DataType="models:Invoice" />
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" MinWidth="78" Width="Auto" x:DataType="models:Invoice" />
                     </DataGrid.Columns>
                 </DataGrid>
 

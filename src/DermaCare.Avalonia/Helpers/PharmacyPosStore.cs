@@ -145,12 +145,24 @@ public class LicenseInfo
     public bool EnableAppointments { get; set; } = true;
     public bool EnableReports { get; set; } = true;
     public bool IsClinicSetupComplete { get; set; }
+    public bool IsOfflineOnly { get; set; }
+    public DateTime? ExpiresUtc { get; set; }
 
     public int TrialDaysRemaining => Math.Max(0, TrialDays - (int)(DateTime.UtcNow - TrialStartUtc).TotalDays);
     public bool IsTrialExpired => !IsActivated && TrialDaysRemaining <= 0;
-    public string StatusBadge => IsActivated
-        ? $"LICENSED ({MaxReceptionists} Receptionist{(MaxReceptionists == 1 ? "" : "s")})"
-        : $"TRIAL ({TrialDaysRemaining}d left)";
+    public bool IsLicenseExpired => IsActivated && ExpiresUtc.HasValue && DateTime.UtcNow > ExpiresUtc.Value;
+    public string StatusBadge
+    {
+        get
+        {
+            if (!IsActivated) return $"TRIAL ({TrialDaysRemaining}d left)";
+            var mode = IsOfflineOnly ? "OFFLINE DESKTOP" : "ONLINE + MOBILE";
+            var exp = ExpiresUtc.HasValue ? $"Exp: {ExpiresUtc.Value:dd MMM yyyy}" : "Lifetime";
+            return IsLicenseExpired
+                ? $"EXPIRED ({mode} • {exp})"
+                : $"LICENSED {mode} ({MaxReceptionists} Rec • {exp})";
+        }
+    }
 }
 
 public class PharmacyPosStore
@@ -925,7 +937,7 @@ public class PharmacyPosStore
         using var r = cmd.ExecuteReader();
         if (!r.Read()) return new LicenseInfo();
 
-        return new LicenseInfo
+        var info = new LicenseInfo
         {
             IsActivated = r.GetInt32(0) == 1,
             LicenseKey = r.GetString(1),
@@ -938,6 +950,13 @@ public class PharmacyPosStore
             EnableReports = r.GetInt32(8) == 1,
             IsClinicSetupComplete = r.GetInt32(9) == 1
         };
+
+        if (info.IsActivated && LicenseKeyHelper.TryValidateKey(info.LicenseKey, out _, out _, out _, out _, out _, out var off, out var exp))
+        {
+            info.IsOfflineOnly = off;
+            info.ExpiresUtc = exp;
+        }
+        return info;
     }
 
     public void SaveLicenseInfo(LicenseInfo info)
