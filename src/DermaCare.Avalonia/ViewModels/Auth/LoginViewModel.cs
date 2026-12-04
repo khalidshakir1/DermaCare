@@ -313,7 +313,10 @@ public class LoginViewModel : ViewModelBase
                         var url = string.IsNullOrWhiteSpace(cfg.ServerUrl) ? CloudSyncClient.ActiveServerUrl : cfg.ServerUrl;
                         var cloud = await CloudSyncClient.LoginAsync(url, u, p);
                         if (cloud.Success)
+                        {
                             CloudSyncClient.SaveSessionToStore(_posStore, CloudSyncClient.ActiveServerUrl, u, p, cloud.Token);
+                            CloudSyncClient.NotifyDataChanged("cloud-login-ready");
+                        }
                     }
                     catch { /* background refresh should never block offline login */ }
                 });

@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using DermaCare.Core.Interfaces;
+using DermaCare.Data;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 
@@ -34,6 +35,7 @@ public sealed class CloudAutoSyncManager : IDisposable
         _session = session;
 
         CloudSyncClient.DataChanged += OnDataChanged;
+        DermaDbContext.ChangesSaved += OnDataChanged;
         _session.SessionChanged += OnSessionChanged;
 
         _periodicTimer = new Timer(_ => _ = PeriodicTickAsync(), null, PeriodicInterval, PeriodicInterval);
@@ -83,10 +85,12 @@ public sealed class CloudAutoSyncManager : IDisposable
             if (!lic.IsOfflineOnly)
             {
                 _pendingChanges = true;
+                Log.Information("[AutoSync] Session authenticated -> scheduling initial cloud sync (2s)");
                 ScheduleDebouncedSync(TimeSpan.FromSeconds(2));
             }
             else
             {
+                Log.Information("[AutoSync] Skipped on login (offline-only license)");
                 SetStatus("Offline License", isError: false);
             }
         }
@@ -94,19 +98,33 @@ public sealed class CloudAutoSyncManager : IDisposable
 
     private void OnDataChanged(string source)
     {
-        if (_disposed || !_session.IsAuthenticated) return;
+        if (_disposed) return;
+        if (!_session.IsAuthenticated)
+        {
+            Log.Debug("[AutoSync] Change ignored ({Source}) -> user not authenticated yet", source);
+            return;
+        }
+
         var lic = _posStore.GetLicenseInfo();
-        if (lic.IsOfflineOnly) return;
+        if (lic.IsOfflineOnly)
+        {
+            Log.Debug("[AutoSync] Change ignored ({Source}) -> offline-only license", source);
+            return;
+        }
 
         _pendingChanges = true;
         if (HasCloudConfigOrToken())
             SetStatus("Pending / Retrying...", isError: false);
+        else
+            Log.Warning("[AutoSync] Change detected ({Source}) but Cloud is not connected yet (Settings -> License & Trial)", source);
 
+        Log.Information("[AutoSync] Change detected ({Source}) -> debounce timer scheduled ({Delay}s)", source, DebounceDelay.TotalSeconds);
         ScheduleDebouncedSync(DebounceDelay);
     }
 
     private bool HasCloudConfigOrToken()
     {
+        CloudSyncClient.RestoreFromStore(_posStore);
         if (!string.IsNullOrWhiteSpace(CloudSyncClient.ActiveToken)) return true;
         var cfg = _posStore.GetCloudConfig();
         return !string.IsNullOrWhiteSpace(cfg.Username) && !string.IsNullOrWhiteSpace(cfg.Password);
@@ -139,6 +157,7 @@ public sealed class CloudAutoSyncManager : IDisposable
     private async Task SyncIfNeededAsync()
     {
         if (_disposed || !_session.IsAuthenticated || !_pendingChanges) return;
+        Log.Information("[AutoSync] Debounce timer fired -> starting cloud sync...");
         await SyncNowAsync();
     }
 
@@ -178,6 +197,8 @@ public sealed class CloudAutoSyncManager : IDisposable
                 _pendingChanges = false;
                 _lastSuccessUtc = CloudSyncClient.LastSyncedAtUtc ?? DateTime.UtcNow;
                 SetStatus($"Synced ({_lastSuccessUtc.Value.ToLocalTime():HH:mm:ss})", isError: false);
+                Log.Information("[AutoSync] Cloud sync succeeded -> {ServerUrl} at {SyncedAtUtc:O}",
+                    CloudSyncClient.ActiveServerUrl, _lastSuccessUtc.Value);
             }
             else
             {
@@ -185,7 +206,7 @@ public sealed class CloudAutoSyncManager : IDisposable
                 _pendingChanges = true;
                 var reason = string.IsNullOrWhiteSpace(res.ErrorMessage) ? "Unknown error" : res.ErrorMessage;
                 SetStatus($"Sync Failed: {reason}", isError: true);
-                Log.Warning("Automatic cloud sync failed: {Reason}", reason);
+                Log.Warning("[AutoSync] Cloud sync failed: {Reason}", reason);
             }
 
             return res;
@@ -238,6 +259,7 @@ public sealed class CloudAutoSyncManager : IDisposable
         if (_disposed) return;
         _disposed = true;
         CloudSyncClient.DataChanged -= OnDataChanged;
+        DermaDbContext.ChangesSaved -= OnDataChanged;
         _session.SessionChanged -= OnSessionChanged;
         lock (_timerLock)
         {

@@ -210,5 +210,37 @@ public class DermaDbContext : DbContext
             e.HasOne(x => x.Medicine).WithMany(m => m.Transactions).HasForeignKey(x => x.MedicineId).OnDelete(DeleteBehavior.Cascade);
         });
     }
+
+    public static event Action<string>? ChangesSaved;
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        var summary = CaptureDirtyEntitySummary();
+        var affected = base.SaveChanges(acceptAllChangesOnSuccess);
+        if (affected > 0 && !string.IsNullOrEmpty(summary))
+            ChangesSaved?.Invoke(summary);
+        return affected;
+    }
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        var summary = CaptureDirtyEntitySummary();
+        var affected = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (affected > 0 && !string.IsNullOrEmpty(summary))
+            ChangesSaved?.Invoke(summary);
+        return affected;
+    }
+
+    private string CaptureDirtyEntitySummary()
+    {
+        var names = ChangeTracker.Entries()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .Select(e => e.Entity.GetType().Name)
+            .Where(n => n != nameof(AuditLog))
+            .Distinct()
+            .ToArray();
+
+        return names.Length > 0 ? string.Join(",", names) : string.Empty;
+    }
 }
 

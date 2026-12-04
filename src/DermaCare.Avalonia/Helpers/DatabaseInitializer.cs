@@ -28,6 +28,7 @@ public static class DatabaseInitializer
         }
 
         await context.Database.EnsureCreatedAsync(ct);
+        await context.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;", ct);
 
         if (!await context.Roles.AnyAsync(ct))
         {

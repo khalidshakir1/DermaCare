@@ -24,6 +24,7 @@ public class ReportsViewModel : ViewModelBase
     private readonly IFileDialogService _fileDialogService;
     private readonly ExcelReportExporter _excelExporter;
     private readonly PdfReportExporter _pdfExporter;
+    private readonly CloudAutoSyncManager _autoSync;
     private readonly SemaphoreSlim _loadLock = new(1, 1);
 
     private DateTime _fromDate = DateTime.Today.AddDays(-6);
@@ -47,7 +48,8 @@ public class ReportsViewModel : ViewModelBase
         PharmacyPosStore posStore,
         IFileDialogService fileDialogService,
         ExcelReportExporter excelExporter,
-        PdfReportExporter pdfExporter)
+        PdfReportExporter pdfExporter,
+        CloudAutoSyncManager autoSync)
     {
         _reportService = reportService;
         _billingService = billingService;
@@ -58,6 +60,7 @@ public class ReportsViewModel : ViewModelBase
         _fileDialogService = fileDialogService;
         _excelExporter = excelExporter;
         _pdfExporter = pdfExporter;
+        _autoSync = autoSync;
 
         Appointments = new ObservableCollection<Appointment>();
         WalkInVisits = new ObservableCollection<Appointment>();
@@ -351,13 +354,7 @@ public class ReportsViewModel : ViewModelBase
         IsStatusError = false;
         StatusMessage = $"Syncing reports to {CloudSyncClient.ActiveServerUrl}...";
 
-        var res = await CloudSyncClient.SyncReportsWithAutoReconnectAsync(
-            _posStore,
-            _summary,
-            StockItems.ToList(),
-            ExpiringBatches.ToList(),
-            SupplierReports.ToList(),
-            AuditLogs.ToList());
+        var res = await _autoSync.SyncNowAsync();
 
         IsStatusError = !res.Success;
         StatusMessage = res.Success

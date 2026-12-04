@@ -612,6 +612,7 @@ public class PharmacyPosStore
         }
 
         tx.Commit();
+        CloudSyncClient.NotifyDataChanged("purchase");
         return new ServiceResult<PurchaseRecord>(true, record);
     }
 
@@ -872,6 +873,7 @@ public class PharmacyPosStore
         }
 
         tx.Commit();
+        CloudSyncClient.NotifyDataChanged("sale-return");
         return new ServiceResult<string>(true, returnNo);
     }
 
