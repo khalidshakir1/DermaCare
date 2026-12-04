@@ -129,15 +129,21 @@ public static class DatabaseInitializer
 
     public static async Task SeedBundledCatalogAsync(PharmacyPosStore posStore)
     {
-        if (posStore.HasSeededCatalog()) return;
+        if (posStore.HasSeededCatalog("pak_medicines_v1")) return;
 
-        var seedPath = Path.Combine(AppContext.BaseDirectory, "SeedData", "eg_drugs_catalog.csv.gz");
+        var deletedLegacy = posStore.CleanupLegacyEgDrugsCatalog();
+        if (deletedLegacy > 0)
+        {
+            Serilog.Log.Information("[CatalogSeed] Removed {Deleted} legacy non-Pakistani (eg_drugs) medicine rows", deletedLegacy);
+        }
+
+        var seedPath = Path.Combine(AppContext.BaseDirectory, "SeedData", "pak_medicines_catalog.csv.gz");
         if (!File.Exists(seedPath)) return;
 
         var result = await MedicineBulkImporter.ImportFileAsync(seedPath, posStore, 0);
-        posStore.MarkCatalogSeeded(result.Imported);
+        posStore.MarkCatalogSeeded(result.Imported, "pak_medicines_v1");
         Serilog.Log.Information(
-            "[CatalogSeed] Pre-loaded bundled medicine catalog: {Imported} imported, {Updated} updated, {Skipped} skipped, {Invalid} invalid",
+            "[CatalogSeed] Pre-loaded Pakistani medicine catalog: {Imported} imported, {Updated} updated, {Skipped} skipped, {Invalid} invalid",
             result.Imported, result.Updated, result.Skipped, result.Invalid);
     }
 }

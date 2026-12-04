@@ -330,10 +330,19 @@ public class PharmacyPosStore
             CREATE TABLE IF NOT EXISTS CatalogSeedState (
                 Id INTEGER PRIMARY KEY CHECK (Id = 1),
                 SeededAtUtc TEXT NOT NULL,
-                ImportedCount INTEGER NOT NULL DEFAULT 0
+                ImportedCount INTEGER NOT NULL DEFAULT 0,
+                SeedSource TEXT NOT NULL DEFAULT ''
             );
             """;
         cmd.ExecuteNonQuery();
+
+        try
+        {
+            using var alterSeed = conn.CreateCommand();
+            alterSeed.CommandText = "ALTER TABLE CatalogSeedState ADD COLUMN SeedSource TEXT NOT NULL DEFAULT ''";
+            alterSeed.ExecuteNonQuery();
+        }
+        catch { /* Column already exists */ }
     }
 
     public Dictionary<int, ItemMetadata> GetAllItemMetadata()
@@ -1059,27 +1068,84 @@ public class PharmacyPosStore
         cmd.ExecuteNonQuery();
     }
 
-    public bool HasSeededCatalog()
+    public bool HasSeededCatalog(string expectedSource = "pak_medicines_v1")
     {
         using var conn = new SqliteConnection(_connectionString);
         conn.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT COUNT(*) FROM CatalogSeedState WHERE Id = 1";
+        cmd.CommandText = "SELECT COUNT(*) FROM CatalogSeedState WHERE Id = 1 AND SeedSource = $src";
+        cmd.Parameters.AddWithValue("$src", expectedSource);
         return Convert.ToInt32(cmd.ExecuteScalar()) > 0;
     }
 
-    public void MarkCatalogSeeded(int importedCount)
+    public int CleanupLegacyEgDrugsCatalog()
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+
+        // Only clean up if legacy eg_drugs seed state exists or >10,000 unreferenced zero-stock rows exist
+        using var checkCmd = conn.CreateCommand();
+        checkCmd.CommandText = "SELECT COUNT(*) FROM CatalogSeedState WHERE Id = 1 AND SeedSource = '' AND ImportedCount > 5000";
+        var isLegacyMarker = Convert.ToInt32(checkCmd.ExecuteScalar()) > 0;
+        if (!isLegacyMarker)
+        {
+            using var cntCmd = conn.CreateCommand();
+            cntCmd.CommandText = "SELECT COUNT(*) FROM Medicines WHERE CurrentStock = 0";
+            if (Convert.ToInt32(cntCmd.ExecuteScalar()) < 10000)
+                return 0;
+        }
+
+        using var tx = conn.BeginTransaction();
+
+        using var delExtCmd = conn.CreateCommand();
+        delExtCmd.Transaction = tx;
+        delExtCmd.CommandText = """
+            DELETE FROM ItemExtensions
+            WHERE MedicineId IN (
+                SELECT MedicineId FROM Medicines
+                WHERE MedicineId > 5
+                  AND CurrentStock = 0
+                  AND MedicineId NOT IN (
+                      SELECT DISTINCT MedicineId FROM MedicineBatches WHERE MedicineId IS NOT NULL
+                      UNION SELECT DISTINCT MedicineId FROM InvoiceItems WHERE MedicineId IS NOT NULL
+                      UNION SELECT DISTINCT MedicineId FROM StockTransactions WHERE MedicineId IS NOT NULL
+                      UNION SELECT DISTINCT MedicineId FROM Prescriptions WHERE MedicineId IS NOT NULL
+                  )
+            );
+            """;
+        delExtCmd.ExecuteNonQuery();
+
+        using var delMedCmd = conn.CreateCommand();
+        delMedCmd.Transaction = tx;
+        delMedCmd.CommandText = """
+            DELETE FROM Medicines
+            WHERE MedicineId > 5
+              AND CurrentStock = 0
+              AND MedicineId NOT IN (
+                  SELECT DISTINCT MedicineId FROM MedicineBatches WHERE MedicineId IS NOT NULL
+                  UNION SELECT DISTINCT MedicineId FROM InvoiceItems WHERE MedicineId IS NOT NULL
+                  UNION SELECT DISTINCT MedicineId FROM StockTransactions WHERE MedicineId IS NOT NULL
+                  UNION SELECT DISTINCT MedicineId FROM Prescriptions WHERE MedicineId IS NOT NULL
+              );
+            """;
+        var deleted = delMedCmd.ExecuteNonQuery();
+        tx.Commit();
+        return deleted;
+    }
+
+    public void MarkCatalogSeeded(int importedCount, string seedSource = "pak_medicines_v1")
     {
         using var conn = new SqliteConnection(_connectionString);
         conn.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO CatalogSeedState (Id, SeededAtUtc, ImportedCount)
-            VALUES (1, $dt, $cnt)
-            ON CONFLICT(Id) DO UPDATE SET SeededAtUtc = $dt, ImportedCount = $cnt
+            INSERT INTO CatalogSeedState (Id, SeededAtUtc, ImportedCount, SeedSource)
+            VALUES (1, $dt, $cnt, $src)
+            ON CONFLICT(Id) DO UPDATE SET SeededAtUtc = $dt, ImportedCount = $cnt, SeedSource = $src
             """;
         cmd.Parameters.AddWithValue("$dt", DateTime.UtcNow.ToString("O"));
         cmd.Parameters.AddWithValue("$cnt", importedCount);
+        cmd.Parameters.AddWithValue("$src", seedSource);
         cmd.ExecuteNonQuery();
     }
 
