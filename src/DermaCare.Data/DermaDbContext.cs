@@ -184,8 +184,11 @@ public class DermaDbContext : DbContext
         {
             e.HasKey(x => x.MedicineId);
             e.Property(x => x.Name).HasMaxLength(150).IsRequired();
+            e.HasIndex(x => x.Name);
             e.Property(x => x.GenericName).HasMaxLength(150);
+            e.HasIndex(x => x.GenericName);
             e.Property(x => x.Company).HasMaxLength(120);
+            e.HasIndex(x => x.Company);
             e.Property(x => x.Barcode).HasMaxLength(80);
             e.HasIndex(x => x.Barcode);
             e.Property(x => x.Category).HasMaxLength(60).IsRequired();

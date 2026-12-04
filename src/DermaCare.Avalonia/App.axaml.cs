@@ -131,6 +131,11 @@ public partial class App : Application
             using var scope = Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<DermaDbContext>();
             await DatabaseInitializer.InitializeAsync(db, useSqlite);
+            if (useSqlite)
+            {
+                var posStore = scope.ServiceProvider.GetRequiredService<PharmacyPosStore>();
+                await DatabaseInitializer.SeedBundledCatalogAsync(posStore);
+            }
         }
         catch (Exception ex)
         {

@@ -2,12 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
-using DermaCare.Core.Interfaces;
-using DermaCare.Core.Models;
 
 namespace DermaCare.Avalonia.Helpers;
 
@@ -23,6 +22,7 @@ public record MedicineImportRow(
     decimal SellingPrice,
     int StockQuantity,
     int MinStockLevel,
+    int PackSize,
     string? BatchNumber,
     DateTime? ExpiryDate);
 
@@ -37,173 +37,104 @@ public record MedicineImportResult(
     public string SummaryText =>
         $"Import complete ({TotalRows} rows): {Imported} imported, {Updated} updated, {Skipped} skipped, {Invalid} invalid." +
         (Errors.Count > 0 ? $" First issues: {string.Join(" | ", Errors.Take(3))}" : string.Empty);
+
+    public string DetailedSummaryText
+    {
+        get
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine($"Total Rows Processed: {TotalRows:N0}");
+            sb.AppendLine($"Imported (New): {Imported:N0}");
+            sb.AppendLine($"Updated (Existing): {Updated:N0}");
+            sb.AppendLine($"Skipped (Unchanged): {Skipped:N0}");
+            sb.AppendLine($"Invalid / Malformed: {Invalid:N0}");
+
+            if (Errors.Count > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine("Sample Issues:");
+                foreach (var err in Errors.Take(15))
+                    sb.AppendLine($"• {err}");
+                if (Errors.Count > 15)
+                    sb.AppendLine($"...and {Errors.Count - 15} more.");
+            }
+
+            return sb.ToString().TrimEnd();
+        }
+    }
 }
 
 public static class MedicineBulkImporter
 {
     public const string CsvTemplateContent =
-        "name,generic_name,category,unit,company,barcode,purchase_price,selling_price,stock_quantity,min_stock_level,batch_number,expiry_date\n" +
-        "Cetirizine 10mg,Cetirizine Hydrochloride,Tablet,Tablet,GSK,896100100101,8.50,12.00,100,20,BATCH-CET-01,2027-12-31\n" +
-        "Hydrocortisone 1% Cream,Hydrocortisone,Cream,Tube,Atco Labs,896100100102,110.00,160.00,40,10,BATCH-HC-01,2027-09-30\n" +
-        "Adapalene 0.1% Gel,Adapalene,Gel,Tube,Galderma,896100100103,450.00,620.00,25,5,BATCH-ADP-01,2027-06-30\n";
+        "name,active,category,unit,company,barcode,purchase_price,price_pkr,stock_quantity,pack_size,min_stock_level,batch_number,expiry_date\n" +
+        "Cetirizine 10mg,Cetirizine Hydrochloride,Tablet,Tablet,GSK,896100100101,8.50,12.00,100,10,20,BATCH-CET-01,2027-12-31\n" +
+        "Hydrocortisone 1% Cream,Hydrocortisone,Cream,Tube,Atco Labs,896100100102,110.00,160.00,40,1,10,BATCH-HC-01,2027-09-30\n" +
+        "Adapalene 0.1% Gel,Adapalene,Gel,Tube,Galderma,896100100103,450.00,620.00,25,1,5,BATCH-ADP-01,2027-06-30\n";
 
     public static async Task<MedicineImportResult> ImportFileAsync(
         string filePath,
-        IInventoryService inventoryService,
+        PharmacyPosStore posStore,
         int userId)
     {
-        var ext = Path.GetExtension(filePath).ToLowerInvariant();
-        var content = await File.ReadAllTextAsync(filePath, Encoding.UTF8);
+        var lower = filePath.ToLowerInvariant();
+        string content;
 
-        var (rows, parseErrors) = ext switch
+        if (lower.EndsWith(".csv.gz", StringComparison.Ordinal))
         {
-            ".json" => ParseJson(content),
-            ".csv" => ParseCsv(content),
-            _ => throw new InvalidOperationException("Unsupported file format. Please select a .csv or .json file.")
-        };
-
-        var errors = new List<string>(parseErrors);
-        int invalid = parseErrors.Count;
-        int imported = 0;
-        int updated = 0;
-        int skipped = 0;
-
-        var existing = (await inventoryService.GetMedicinesAsync(includeInactive: true)).ToList();
-        var byBarcode = existing
-            .Where(m => !string.IsNullOrWhiteSpace(m.Barcode))
-            .GroupBy(m => m.Barcode!.Trim(), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-        var byName = existing
-            .GroupBy(m => m.Name.Trim(), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-
-        foreach (var row in rows)
-        {
-            Medicine? match = null;
-            if (!string.IsNullOrWhiteSpace(row.Barcode))
-                byBarcode.TryGetValue(row.Barcode.Trim(), out match);
-            if (match is null)
-                byName.TryGetValue(row.Name.Trim(), out match);
-
-            if (match is null)
-            {
-                var med = new Medicine
-                {
-                    Name = row.Name.Trim(),
-                    GenericName = string.IsNullOrWhiteSpace(row.GenericName) ? null : row.GenericName.Trim(),
-                    Category = string.IsNullOrWhiteSpace(row.Category) ? "Tablet" : row.Category.Trim(),
-                    Unit = string.IsNullOrWhiteSpace(row.Unit) ? "Tablet" : row.Unit.Trim(),
-                    Company = string.IsNullOrWhiteSpace(row.Company) ? null : row.Company.Trim(),
-                    Barcode = string.IsNullOrWhiteSpace(row.Barcode) ? null : row.Barcode.Trim(),
-                    PurchasePrice = row.PurchasePrice,
-                    SellingPrice = row.SellingPrice,
-                    MinStockLevel = row.MinStockLevel > 0 ? row.MinStockLevel : 10,
-                    IsActive = true
-                };
-
-                var saveRes = await inventoryService.SaveMedicineAsync(med);
-                if (!saveRes.Success || saveRes.Data is null)
-                {
-                    invalid++;
-                    errors.Add($"Row {row.RowNumber} ({row.Name}): {saveRes.ErrorMessage}");
-                    continue;
-                }
-
-                match = saveRes.Data;
-                byName[match.Name.Trim()] = match;
-                if (!string.IsNullOrWhiteSpace(match.Barcode))
-                    byBarcode[match.Barcode.Trim()] = match;
-                imported++;
-            }
-            else
-            {
-                bool changed = false;
-                if (!string.IsNullOrWhiteSpace(row.GenericName) && !string.Equals(match.GenericName, row.GenericName.Trim(), StringComparison.Ordinal))
-                { match.GenericName = row.GenericName.Trim(); changed = true; }
-                if (!string.IsNullOrWhiteSpace(row.Company) && !string.Equals(match.Company, row.Company.Trim(), StringComparison.Ordinal))
-                { match.Company = row.Company.Trim(); changed = true; }
-                if (!string.IsNullOrWhiteSpace(row.Barcode) && !string.Equals(match.Barcode, row.Barcode.Trim(), StringComparison.Ordinal))
-                { match.Barcode = row.Barcode.Trim(); changed = true; }
-                if (!string.IsNullOrWhiteSpace(row.Category) && !string.Equals(match.Category, row.Category.Trim(), StringComparison.Ordinal))
-                { match.Category = row.Category.Trim(); changed = true; }
-                if (!string.IsNullOrWhiteSpace(row.Unit) && !string.Equals(match.Unit, row.Unit.Trim(), StringComparison.Ordinal))
-                { match.Unit = row.Unit.Trim(); changed = true; }
-                if (row.PurchasePrice > 0 && match.PurchasePrice != row.PurchasePrice)
-                { match.PurchasePrice = row.PurchasePrice; changed = true; }
-                if (row.SellingPrice > 0 && match.SellingPrice != row.SellingPrice)
-                { match.SellingPrice = row.SellingPrice; changed = true; }
-                if (row.MinStockLevel > 0 && match.MinStockLevel != row.MinStockLevel)
-                { match.MinStockLevel = row.MinStockLevel; changed = true; }
-
-                if (changed)
-                {
-                    var updRes = await inventoryService.SaveMedicineAsync(match);
-                    if (!updRes.Success)
-                    {
-                        invalid++;
-                        errors.Add($"Row {row.RowNumber} ({row.Name}): {updRes.ErrorMessage}");
-                        continue;
-                    }
-                    updated++;
-                }
-                else if (row.StockQuantity <= 0)
-                {
-                    skipped++;
-                }
-            }
-
-            if (row.StockQuantity > 0 && match is not null)
-            {
-                var batchNo = string.IsNullOrWhiteSpace(row.BatchNumber)
-                    ? $"IMP-{DateTime.UtcNow:yyyyMMdd}-{row.RowNumber}"
-                    : row.BatchNumber.Trim();
-                var expiry = row.ExpiryDate ?? DateTime.Today.AddMonths(12);
-                var stockRes = await inventoryService.AddStockPurchaseAsync(
-                    match.MedicineId,
-                    batchNo,
-                    expiry,
-                    row.StockQuantity,
-                    row.PurchasePrice > 0 ? row.PurchasePrice : match.PurchasePrice,
-                    row.SellingPrice > 0 ? row.SellingPrice : match.SellingPrice,
-                    row.Company,
-                    "Bulk import",
-                    userId);
-
-                if (!stockRes.Success)
-                {
-                    errors.Add($"Row {row.RowNumber} stock ({row.Name}): {stockRes.ErrorMessage}");
-                }
-                else if (match.MedicineId > 0 && updated == 0 && imported == 0)
-                {
-                    updated++;
-                }
-            }
+            await using var fs = File.OpenRead(filePath);
+            await using var gz = new GZipStream(fs, CompressionMode.Decompress);
+            using var reader = new StreamReader(gz, Encoding.UTF8);
+            content = await reader.ReadToEndAsync();
+            var (rows, parseErrors) = await Task.Run(() => ParseCsv(content));
+            return await posStore.BulkImportMedicinesAsync(rows, parseErrors.Count, parseErrors, userId);
         }
 
-        return new MedicineImportResult(rows.Count + parseErrors.Count, imported, updated, skipped, invalid, errors);
+        content = await File.ReadAllTextAsync(filePath, Encoding.UTF8);
+        var ext = Path.GetExtension(lower);
+
+        var (parsedRows, errors) = ext switch
+        {
+            ".json" => await Task.Run(() => ParseJson(content)),
+            ".csv" => await Task.Run(() => ParseCsv(content)),
+            _ => throw new InvalidOperationException("Unsupported file format. Please select a .csv, .csv.gz, or .json file.")
+        };
+
+        return await posStore.BulkImportMedicinesAsync(parsedRows, errors.Count, errors, userId);
     }
 
     public static (List<MedicineImportRow> Rows, List<string> Errors) ParseCsv(string csv)
     {
         var rows = new List<MedicineImportRow>();
         var errors = new List<string>();
-        var lines = SplitCsvLines(csv);
-        if (lines.Count == 0)
+        if (string.IsNullOrWhiteSpace(csv))
         {
             errors.Add("CSV file is empty.");
             return (rows, errors);
         }
 
-        var headers = ParseCsvFields(lines[0])
+        using var reader = new StringReader(csv);
+        var headerLine = reader.ReadLine();
+        if (headerLine is null)
+        {
+            errors.Add("CSV file has no header row.");
+            return (rows, errors);
+        }
+
+        var headers = ParseCsvFields(headerLine)
             .Select((h, idx) => (Key: NormalizeKey(h), Index: idx))
             .Where(x => !string.IsNullOrWhiteSpace(x.Key))
             .GroupBy(x => x.Key)
             .ToDictionary(g => g.Key, g => g.First().Index);
 
-        for (int i = 1; i < lines.Count; i++)
+        int lineNo = 1;
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
         {
-            if (string.IsNullOrWhiteSpace(lines[i])) continue;
-            var fields = ParseCsvFields(lines[i]);
+            lineNo++;
+            if (string.IsNullOrWhiteSpace(line)) continue;
+
+            var fields = ParseCsvFields(line);
             string Get(params string[] aliases)
             {
                 foreach (var a in aliases)
@@ -214,7 +145,7 @@ public static class MedicineBulkImporter
                 return string.Empty;
             }
 
-            if (TryBuildRow(i + 1, Get, out var row, out var error))
+            if (TryBuildRow(lineNo, Get, out var row, out var error))
                 rows.Add(row!);
             else
                 errors.Add(error!);
@@ -236,10 +167,13 @@ public static class MedicineBulkImporter
         using var doc = JsonDocument.Parse(json);
         JsonElement arr;
         if (doc.RootElement.ValueKind == JsonValueKind.Array)
+        {
             arr = doc.RootElement;
+        }
         else if (doc.RootElement.ValueKind == JsonValueKind.Object &&
                  (doc.RootElement.TryGetProperty("medicines", out arr) ||
                   doc.RootElement.TryGetProperty("Medicines", out arr) ||
+                  doc.RootElement.TryGetProperty("drugs", out arr) ||
                   doc.RootElement.TryGetProperty("items", out arr) ||
                   doc.RootElement.TryGetProperty("Items", out arr)) &&
                  arr.ValueKind == JsonValueKind.Array)
@@ -300,17 +234,17 @@ public static class MedicineBulkImporter
         row = null;
         error = null;
 
-        var name = get(new[] { "name", "medicinename", "medicine", "itemname" });
+        var name = get(new[] { "name", "brandname", "productname", "drugname", "medicinename", "medicine", "itemname" });
         if (string.IsNullOrWhiteSpace(name))
         {
             error = $"Row {rowNumber}: Missing medicine name.";
             return false;
         }
 
-        var sellStr = get(new[] { "sellingprice", "unitprice", "saleprice", "price", "mrp" });
+        var sellStr = get(new[] { "sellingprice", "unitprice", "saleprice", "pricepkr", "price", "mrp" });
         if (!TryParseDecimal(sellStr, out var sellPrice) || sellPrice < 0)
         {
-            error = $"Row {rowNumber} ({name}): Invalid unit/selling price '{sellStr}'.";
+            error = $"Row {rowNumber} ({name}): Invalid price '{sellStr}'.";
             return false;
         }
 
@@ -322,7 +256,7 @@ public static class MedicineBulkImporter
             return false;
         }
 
-        var qtyStr = get(new[] { "stockquantity", "stock", "quantity", "qty" });
+        var qtyStr = get(new[] { "stockquantity", "stock", "quantity", "qty", "openingstock" });
         int qty = 0;
         if (!string.IsNullOrWhiteSpace(qtyStr) && (!int.TryParse(qtyStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out qty) || qty < 0))
         {
@@ -330,7 +264,12 @@ public static class MedicineBulkImporter
             return false;
         }
 
-        var minStr = get(new[] { "minstocklevel", "minstock" });
+        var packStr = get(new[] { "packsize", "units", "unitsperspack", "pack" });
+        int packSize = 1;
+        if (!string.IsNullOrWhiteSpace(packStr) && int.TryParse(packStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedPack) && parsedPack > 0)
+            packSize = parsedPack;
+
+        var minStr = get(new[] { "minstocklevel", "minstock", "reorderlevel" });
         int minStock = 10;
         if (!string.IsNullOrWhiteSpace(minStr) && (!int.TryParse(minStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out minStock) || minStock < 0))
             minStock = 10;
@@ -343,21 +282,40 @@ public static class MedicineBulkImporter
             expiry = parsedExp;
         }
 
+        var generic = get(new[] { "genericname", "generic", "active", "composition", "formula" });
+        var category = get(new[] { "category", "type", "description", "therapeuticclass" });
+        var unit = get(new[] { "unit", "uom", "dosageform" });
+        if (string.IsNullOrWhiteSpace(unit))
+            unit = InferUnitFromName(name);
+
         row = new MedicineImportRow(
             rowNumber,
             name,
-            get(new[] { "genericname", "generic", "formula" }),
-            get(new[] { "category", "type" }),
-            get(new[] { "unit", "uom" }),
-            get(new[] { "company", "manufacturer", "brand" }),
-            get(new[] { "barcode", "sku", "code" }),
+            generic,
+            string.IsNullOrWhiteSpace(category) ? "Medicine" : category,
+            unit,
+            get(new[] { "company", "manufacturer", "brand", "maker" }),
+            get(new[] { "barcode", "sku", "code", "gtin", "ean" }),
             buyPrice,
             sellPrice,
             qty,
             minStock,
+            packSize,
             get(new[] { "batchnumber", "batch", "lot" }),
             expiry);
         return true;
+    }
+
+    private static string InferUnitFromName(string name)
+    {
+        var n = name.ToLowerInvariant();
+        if (n.Contains("tab")) return "Tablet";
+        if (n.Contains("cap")) return "Capsule";
+        if (n.Contains("cream") || n.Contains("oint") || n.Contains("gel")) return "Tube";
+        if (n.Contains("syrup") || n.Contains("susp") || n.Contains("drops") || n.Contains("lotion") || n.Contains("shampoo") || n.Contains("spray")) return "Bottle";
+        if (n.Contains("vial") || n.Contains("amp") || n.Contains("inj")) return "Vial";
+        if (n.Contains("sachet") || n.Contains("pack")) return "Pack";
+        return "Pcs";
     }
 
     private static bool TryParseDecimal(string raw, out decimal value)
@@ -372,16 +330,6 @@ public static class MedicineBulkImporter
 
     private static string NormalizeKey(string key) =>
         new(key.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
-
-    private static List<string> SplitCsvLines(string csv)
-    {
-        var lines = new List<string>();
-        using var reader = new StringReader(csv);
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            lines.Add(line);
-        return lines;
-    }
 
     private static List<string> ParseCsvFields(string line)
     {

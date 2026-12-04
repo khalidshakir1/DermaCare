@@ -123,6 +123,7 @@ public class InventoryViewModel : ViewModelBase
 
     private int _lowStockCount;
     private int _expiringCount;
+    private int _totalMedicinesCount;
     private int _expiryAlertDays = 15;
     private decimal _totalStockValue;
     private string? _statusMessage;
@@ -432,6 +433,7 @@ public class InventoryViewModel : ViewModelBase
     public StockTransactionType AdjustType { get => _adjustType; set => SetProperty(ref _adjustType, value); }
     public string AdjustNotes { get => _adjustNotes; set => SetProperty(ref _adjustNotes, value); }
 
+    public int TotalMedicinesCount { get => _totalMedicinesCount; private set => SetProperty(ref _totalMedicinesCount, value); }
     public int LowStockCount { get => _lowStockCount; private set => SetProperty(ref _lowStockCount, value); }
     public int ExpiringCount { get => _expiringCount; private set => SetProperty(ref _expiringCount, value); }
     public int ExpiryAlertDays { get => _expiryAlertDays; private set => SetProperty(ref _expiryAlertDays, value); }
@@ -517,12 +519,13 @@ public class InventoryViewModel : ViewModelBase
         var list = await _inventoryService.GetMedicinesAsync(SearchQuery);
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            Medicines.Clear();
-            foreach (var m in list)
-                Medicines.Add(m);
+            TotalMedicinesCount = list.Count;
+            LowStockCount = list.Count(m => m.CurrentStock <= m.MinStockLevel);
+            TotalStockValue = list.Sum(m => m.CurrentStock * m.PurchasePrice);
 
-            LowStockCount = Medicines.Count(m => m.CurrentStock <= m.MinStockLevel);
-            TotalStockValue = Medicines.Sum(m => m.CurrentStock * m.PurchasePrice);
+            Medicines.Clear();
+            foreach (var m in list.Take(500))
+                Medicines.Add(m);
 
             var registeredSuppliers = _posStore.GetSuppliers();
             SupplierRecords.Clear();
@@ -536,7 +539,7 @@ public class InventoryViewModel : ViewModelBase
                 SupplierRecords.Add(sup);
             }
 
-            var distinctSuppliers = Medicines
+            var distinctSuppliers = list
                 .Select(m => m.Company?.Trim())
                 .Concat(ExpiringBatches.Select(b => b.Supplier?.Trim()))
                 .Concat(registeredSuppliers.Select(s => s.Name.Trim()))
@@ -567,7 +570,7 @@ public class InventoryViewModel : ViewModelBase
                 (!string.IsNullOrWhiteSpace(m.Category) && m.Category.Contains(q, StringComparison.OrdinalIgnoreCase)) ||
                 (!string.IsNullOrWhiteSpace(m.GenericName) && m.GenericName.Contains(q, StringComparison.OrdinalIgnoreCase)));
 
-        foreach (var m in filtered)
+        foreach (var m in filtered.Take(500))
         {
             metaMap.TryGetValue(m.MedicineId, out var meta);
             BulkRows.Add(new BulkProductRow
@@ -1105,11 +1108,10 @@ public class InventoryViewModel : ViewModelBase
 
             StatusMessage = "Importing medicines...";
             var userId = _session.CurrentUser?.UserId ?? 0;
-            var res = await MedicineBulkImporter.ImportFileAsync(path, _inventoryService, userId);
+            var res = await MedicineBulkImporter.ImportFileAsync(path, _posStore, userId);
             StatusMessage = res.SummaryText;
-            if (res.Imported > 0 || res.Updated > 0)
-                CloudSyncClient.NotifyDataChanged("medicine-bulk-import");
             await LoadAllAsync();
+            await DialogHelper.ShowInfoAsync("Bulk Medicine Import Summary", res.DetailedSummaryText);
         }
         catch (Exception ex)
         {

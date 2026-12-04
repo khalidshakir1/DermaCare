@@ -28,7 +28,14 @@ public static class DatabaseInitializer
         }
 
         await context.Database.EnsureCreatedAsync(ct);
-        await context.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;", ct);
+        await context.Database.ExecuteSqlRawAsync("""
+            PRAGMA journal_mode=WAL;
+            PRAGMA busy_timeout=5000;
+            CREATE INDEX IF NOT EXISTS IX_Medicines_Name ON Medicines(Name);
+            CREATE INDEX IF NOT EXISTS IX_Medicines_Company ON Medicines(Company);
+            CREATE INDEX IF NOT EXISTS IX_Medicines_GenericName ON Medicines(GenericName);
+            CREATE INDEX IF NOT EXISTS IX_Medicines_Barcode ON Medicines(Barcode);
+            """, ct);
 
         if (!await context.Roles.AnyAsync(ct))
         {
@@ -118,5 +125,19 @@ public static class DatabaseInitializer
             );
             await context.SaveChangesAsync(ct);
         }
+    }
+
+    public static async Task SeedBundledCatalogAsync(PharmacyPosStore posStore)
+    {
+        if (posStore.HasSeededCatalog()) return;
+
+        var seedPath = Path.Combine(AppContext.BaseDirectory, "SeedData", "eg_drugs_catalog.csv.gz");
+        if (!File.Exists(seedPath)) return;
+
+        var result = await MedicineBulkImporter.ImportFileAsync(seedPath, posStore, 0);
+        posStore.MarkCatalogSeeded(result.Imported);
+        Serilog.Log.Information(
+            "[CatalogSeed] Pre-loaded bundled medicine catalog: {Imported} imported, {Updated} updated, {Skipped} skipped, {Invalid} invalid",
+            result.Imported, result.Updated, result.Skipped, result.Invalid);
     }
 }

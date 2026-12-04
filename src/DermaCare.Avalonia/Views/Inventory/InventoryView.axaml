@@ -13,7 +13,7 @@
             <Border Classes="card" Padding="14" MinWidth="175" Margin="0,0,10,6">
                 <StackPanel>
                     <TextBlock Text="Total Medicines" FontSize="12" Opacity="0.7" />
-                    <TextBlock Text="{Binding Medicines.Count}" Foreground="#1565C0" FontSize="22" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding TotalMedicinesCount}" Foreground="#1565C0" FontSize="22" FontWeight="SemiBold" />
                 </StackPanel>
             </Border>
             <Border Classes="card" Padding="14" MinWidth="175" Margin="0,0,10,6">

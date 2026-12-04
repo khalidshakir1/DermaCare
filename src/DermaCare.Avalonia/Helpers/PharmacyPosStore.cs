@@ -326,6 +326,12 @@ public class PharmacyPosStore
             );
 
             INSERT OR IGNORE INTO CloudConfig (Id) VALUES (1);
+
+            CREATE TABLE IF NOT EXISTS CatalogSeedState (
+                Id INTEGER PRIMARY KEY CHECK (Id = 1),
+                SeededAtUtc TEXT NOT NULL,
+                ImportedCount INTEGER NOT NULL DEFAULT 0
+            );
             """;
         cmd.ExecuteNonQuery();
     }
@@ -1051,5 +1057,285 @@ public class PharmacyPosStore
         cmd.Parameters.AddWithValue("$t", config.ActiveToken?.Trim() ?? string.Empty);
         cmd.Parameters.AddWithValue("$ls", config.LastSyncUtc.HasValue ? config.LastSyncUtc.Value.ToString("O") : (object)DBNull.Value);
         cmd.ExecuteNonQuery();
+    }
+
+    public bool HasSeededCatalog()
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM CatalogSeedState WHERE Id = 1";
+        return Convert.ToInt32(cmd.ExecuteScalar()) > 0;
+    }
+
+    public void MarkCatalogSeeded(int importedCount)
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO CatalogSeedState (Id, SeededAtUtc, ImportedCount)
+            VALUES (1, $dt, $cnt)
+            ON CONFLICT(Id) DO UPDATE SET SeededAtUtc = $dt, ImportedCount = $cnt
+            """;
+        cmd.Parameters.AddWithValue("$dt", DateTime.UtcNow.ToString("O"));
+        cmd.Parameters.AddWithValue("$cnt", importedCount);
+        cmd.ExecuteNonQuery();
+    }
+
+    public Task<MedicineImportResult> BulkImportMedicinesAsync(
+        IReadOnlyList<MedicineImportRow> rows,
+        int preParseInvalidCount,
+        IReadOnlyList<string> preParseErrors,
+        int userId)
+    {
+        return Task.Run(() =>
+        {
+            var errors = new List<string>(preParseErrors);
+            int invalid = preParseInvalidCount;
+            int imported = 0;
+            int updated = 0;
+            int skipped = 0;
+
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+
+            // Load existing lookup maps in one fast pass
+            var byBarcode = new Dictionary<string, (int Id, string Name, string? Generic, string? Company, string? Barcode, string Category, string Unit, decimal Buy, decimal Sell, int MinStock)>(StringComparer.OrdinalIgnoreCase);
+            var byName = new Dictionary<string, (int Id, string Name, string? Generic, string? Company, string? Barcode, string Category, string Unit, decimal Buy, decimal Sell, int MinStock)>(StringComparer.OrdinalIgnoreCase);
+
+            using (var readCmd = conn.CreateCommand())
+            {
+                readCmd.CommandText = "SELECT MedicineId, Name, GenericName, Company, Barcode, Category, Unit, PurchasePrice, SellingPrice, MinStockLevel FROM Medicines";
+                using var r = readCmd.ExecuteReader();
+                while (r.Read())
+                {
+                    var item = (
+                        Id: r.GetInt32(0),
+                        Name: r.GetString(1),
+                        Generic: r.IsDBNull(2) ? null : r.GetString(2),
+                        Company: r.IsDBNull(3) ? null : r.GetString(3),
+                        Barcode: r.IsDBNull(4) ? null : r.GetString(4),
+                        Category: r.GetString(5),
+                        Unit: r.GetString(6),
+                        Buy: Convert.ToDecimal(r.GetDouble(7)),
+                        Sell: Convert.ToDecimal(r.GetDouble(8)),
+                        MinStock: r.GetInt32(9));
+
+                    byName[item.Name.Trim()] = item;
+                    if (!string.IsNullOrWhiteSpace(item.Barcode))
+                        byBarcode[item.Barcode.Trim()] = item;
+                }
+            }
+
+            using var tx = conn.BeginTransaction();
+
+            using var insertMedCmd = conn.CreateCommand();
+            insertMedCmd.Transaction = tx;
+            insertMedCmd.CommandText = """
+                INSERT INTO Medicines (Name, GenericName, Company, Barcode, Category, Unit, MinStockLevel, PurchasePrice, SellingPrice, CurrentStock, IsActive, CreatedAt)
+                VALUES ($name, $gen, $comp, $bar, $cat, $unit, $min, $buy, $sell, 0, 1, $now);
+                SELECT last_insert_rowid();
+                """;
+            var pInsName = insertMedCmd.Parameters.Add("$name", SqliteType.Text);
+            var pInsGen = insertMedCmd.Parameters.Add("$gen", SqliteType.Text);
+            var pInsComp = insertMedCmd.Parameters.Add("$comp", SqliteType.Text);
+            var pInsBar = insertMedCmd.Parameters.Add("$bar", SqliteType.Text);
+            var pInsCat = insertMedCmd.Parameters.Add("$cat", SqliteType.Text);
+            var pInsUnit = insertMedCmd.Parameters.Add("$unit", SqliteType.Text);
+            var pInsMin = insertMedCmd.Parameters.Add("$min", SqliteType.Integer);
+            var pInsBuy = insertMedCmd.Parameters.Add("$buy", SqliteType.Real);
+            var pInsSell = insertMedCmd.Parameters.Add("$sell", SqliteType.Real);
+            var pInsNow = insertMedCmd.Parameters.Add("$now", SqliteType.Text);
+            insertMedCmd.Prepare();
+
+            using var updateMedCmd = conn.CreateCommand();
+            updateMedCmd.Transaction = tx;
+            updateMedCmd.CommandText = """
+                UPDATE Medicines SET
+                    GenericName = $gen,
+                    Company = $comp,
+                    Barcode = $bar,
+                    Category = $cat,
+                    Unit = $unit,
+                    MinStockLevel = $min,
+                    PurchasePrice = $buy,
+                    SellingPrice = $sell
+                WHERE MedicineId = $id
+                """;
+            var pUpdId = updateMedCmd.Parameters.Add("$id", SqliteType.Integer);
+            var pUpdGen = updateMedCmd.Parameters.Add("$gen", SqliteType.Text);
+            var pUpdComp = updateMedCmd.Parameters.Add("$comp", SqliteType.Text);
+            var pUpdBar = updateMedCmd.Parameters.Add("$bar", SqliteType.Text);
+            var pUpdCat = updateMedCmd.Parameters.Add("$cat", SqliteType.Text);
+            var pUpdUnit = updateMedCmd.Parameters.Add("$unit", SqliteType.Text);
+            var pUpdMin = updateMedCmd.Parameters.Add("$min", SqliteType.Integer);
+            var pUpdBuy = updateMedCmd.Parameters.Add("$buy", SqliteType.Real);
+            var pUpdSell = updateMedCmd.Parameters.Add("$sell", SqliteType.Real);
+            updateMedCmd.Prepare();
+
+            using var metaCmd = conn.CreateCommand();
+            metaCmd.Transaction = tx;
+            metaCmd.CommandText = """
+                INSERT INTO ItemExtensions (MedicineId, PackSize, AverageCost)
+                VALUES ($mid, $ps, $cost)
+                ON CONFLICT(MedicineId) DO UPDATE SET PackSize = $ps
+                """;
+            var pMetaMid = metaCmd.Parameters.Add("$mid", SqliteType.Integer);
+            var pMetaPs = metaCmd.Parameters.Add("$ps", SqliteType.Integer);
+            var pMetaCost = metaCmd.Parameters.Add("$cost", SqliteType.Real);
+            metaCmd.Prepare();
+
+            using var batchCmd = conn.CreateCommand();
+            batchCmd.Transaction = tx;
+            batchCmd.CommandText = """
+                INSERT INTO MedicineBatches (MedicineId, BatchNumber, ExpiryDate, PurchaseDate, QuantityRemaining, PurchasePrice, Supplier)
+                VALUES ($mid, $bno, $exp, $now, $qty, $buy, $sup);
+                UPDATE Medicines SET CurrentStock = CurrentStock + $qty WHERE MedicineId = $mid;
+                INSERT INTO StockTransactions (MedicineId, BatchId, TransactionType, Quantity, TransactionDate, Notes, UserId)
+                VALUES ($mid, last_insert_rowid(), 1, $qty, $now, 'Bulk import', $uid);
+                """;
+            var pBatMid = batchCmd.Parameters.Add("$mid", SqliteType.Integer);
+            var pBatNo = batchCmd.Parameters.Add("$bno", SqliteType.Text);
+            var pBatExp = batchCmd.Parameters.Add("$exp", SqliteType.Text);
+            var pBatNow = batchCmd.Parameters.Add("$now", SqliteType.Text);
+            var pBatQty = batchCmd.Parameters.Add("$qty", SqliteType.Integer);
+            var pBatBuy = batchCmd.Parameters.Add("$buy", SqliteType.Real);
+            var pBatSup = batchCmd.Parameters.Add("$sup", SqliteType.Text);
+            var pBatUid = batchCmd.Parameters.Add("$uid", SqliteType.Integer);
+            batchCmd.Prepare();
+
+            var nowIso = DateTime.UtcNow.ToString("O");
+
+            foreach (var row in rows)
+            {
+                try
+                {
+                    var name = row.Name.Trim();
+                    var barcode = string.IsNullOrWhiteSpace(row.Barcode) ? null : row.Barcode.Trim();
+                    var generic = string.IsNullOrWhiteSpace(row.GenericName) ? null : row.GenericName.Trim();
+                    var company = string.IsNullOrWhiteSpace(row.Company) ? null : row.Company.Trim();
+                    var category = string.IsNullOrWhiteSpace(row.Category) ? "Medicine" : row.Category.Trim();
+                    var unit = string.IsNullOrWhiteSpace(row.Unit) ? "Pcs" : row.Unit.Trim();
+                    var minStock = row.MinStockLevel > 0 ? row.MinStockLevel : 10;
+
+                    (int Id, string Name, string? Generic, string? Company, string? Barcode, string Category, string Unit, decimal Buy, decimal Sell, int MinStock) existing = default;
+                    bool found = false;
+                    if (barcode is not null && byBarcode.TryGetValue(barcode, out existing))
+                        found = true;
+                    else if (byName.TryGetValue(name, out existing))
+                        found = true;
+
+                    int medId;
+                    decimal effectiveBuy = row.PurchasePrice;
+
+                    if (!found)
+                    {
+                        pInsName.Value = name;
+                        pInsGen.Value = (object?)generic ?? DBNull.Value;
+                        pInsComp.Value = (object?)company ?? DBNull.Value;
+                        pInsBar.Value = (object?)barcode ?? DBNull.Value;
+                        pInsCat.Value = category;
+                        pInsUnit.Value = unit;
+                        pInsMin.Value = minStock;
+                        pInsBuy.Value = (double)row.PurchasePrice;
+                        pInsSell.Value = (double)row.SellingPrice;
+                        pInsNow.Value = nowIso;
+
+                        medId = Convert.ToInt32(insertMedCmd.ExecuteScalar());
+                        var insertedItem = (medId, name, generic, company, barcode, category, unit, row.PurchasePrice, row.SellingPrice, minStock);
+                        byName[name] = insertedItem;
+                        if (barcode is not null)
+                            byBarcode[barcode] = insertedItem;
+                        imported++;
+                    }
+                    else
+                    {
+                        medId = existing.Id;
+                        var newGen = generic ?? existing.Generic;
+                        var newComp = company ?? existing.Company;
+                        var newBar = barcode ?? existing.Barcode;
+                        var newCat = string.IsNullOrWhiteSpace(row.Category) ? existing.Category : category;
+                        var newUnit = string.IsNullOrWhiteSpace(row.Unit) ? existing.Unit : unit;
+                        var newBuy = row.PurchasePrice > 0 ? row.PurchasePrice : existing.Buy;
+                        var newSell = row.SellingPrice > 0 ? row.SellingPrice : existing.Sell;
+                        var newMin = row.MinStockLevel > 0 ? row.MinStockLevel : existing.MinStock;
+                        effectiveBuy = newBuy;
+
+                        bool changed =
+                            !string.Equals(newGen, existing.Generic, StringComparison.Ordinal) ||
+                            !string.Equals(newComp, existing.Company, StringComparison.Ordinal) ||
+                            !string.Equals(newBar, existing.Barcode, StringComparison.Ordinal) ||
+                            !string.Equals(newCat, existing.Category, StringComparison.Ordinal) ||
+                            !string.Equals(newUnit, existing.Unit, StringComparison.Ordinal) ||
+                            newBuy != existing.Buy ||
+                            newSell != existing.Sell ||
+                            newMin != existing.MinStock;
+
+                        if (changed)
+                        {
+                            pUpdId.Value = medId;
+                            pUpdGen.Value = (object?)newGen ?? DBNull.Value;
+                            pUpdComp.Value = (object?)newComp ?? DBNull.Value;
+                            pUpdBar.Value = (object?)newBar ?? DBNull.Value;
+                            pUpdCat.Value = newCat;
+                            pUpdUnit.Value = newUnit;
+                            pUpdMin.Value = newMin;
+                            pUpdBuy.Value = (double)newBuy;
+                            pUpdSell.Value = (double)newSell;
+                            updateMedCmd.ExecuteNonQuery();
+
+                            var updatedItem = (medId, existing.Name, newGen, newComp, newBar, newCat, newUnit, newBuy, newSell, newMin);
+                            byName[existing.Name.Trim()] = updatedItem;
+                            if (!string.IsNullOrWhiteSpace(newBar))
+                                byBarcode[newBar] = updatedItem;
+                            updated++;
+                        }
+                        else if (row.StockQuantity <= 0)
+                        {
+                            skipped++;
+                        }
+                    }
+
+                    if (row.PackSize > 1)
+                    {
+                        pMetaMid.Value = medId;
+                        pMetaPs.Value = row.PackSize;
+                        pMetaCost.Value = (double)effectiveBuy;
+                        metaCmd.ExecuteNonQuery();
+                    }
+
+                    if (row.StockQuantity > 0)
+                    {
+                        pBatMid.Value = medId;
+                        pBatNo.Value = string.IsNullOrWhiteSpace(row.BatchNumber)
+                            ? $"IMP-{DateTime.UtcNow:yyyyMMdd}-{row.RowNumber}"
+                            : row.BatchNumber.Trim();
+                        pBatExp.Value = (row.ExpiryDate ?? DateTime.Today.AddMonths(12)).ToString("O");
+                        pBatNow.Value = nowIso;
+                        pBatQty.Value = row.StockQuantity;
+                        pBatBuy.Value = (double)effectiveBuy;
+                        pBatSup.Value = (object?)company ?? DBNull.Value;
+                        pBatUid.Value = userId;
+                        batchCmd.ExecuteNonQuery();
+
+                        if (found && updated == 0)
+                            updated++;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    invalid++;
+                    errors.Add($"Row {row.RowNumber} ({row.Name}): {ex.Message}");
+                }
+            }
+
+            tx.Commit();
+
+            if (imported > 0 || updated > 0)
+                CloudSyncClient.NotifyDataChanged("medicine-bulk-import");
+
+            return new MedicineImportResult(rows.Count + preParseInvalidCount, imported, updated, skipped, invalid, errors);
+        });
     }
 }

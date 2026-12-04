@@ -1,4 +1,4 @@
-name,generic_name,category,unit,company,barcode,purchase_price,selling_price,stock_quantity,min_stock_level,batch_number,expiry_date
-Cetirizine 10mg,Cetirizine Hydrochloride,Tablet,Tablet,GSK,896100100101,8.50,12.00,100,20,BATCH-CET-01,2027-12-31
-Hydrocortisone 1% Cream,Hydrocortisone,Cream,Tube,Atco Labs,896100100102,110.00,160.00,40,10,BATCH-HC-01,2027-09-30
-Adapalene 0.1% Gel,Adapalene,Gel,Tube,Galderma,896100100103,450.00,620.00,25,5,BATCH-ADP-01,2027-06-30
+name,active,category,unit,company,barcode,purchase_price,price_pkr,stock_quantity,pack_size,min_stock_level,batch_number,expiry_date
+Cetirizine 10mg,Cetirizine Hydrochloride,Tablet,Tablet,GSK,896100100101,8.50,12.00,100,10,20,BATCH-CET-01,2027-12-31
+Hydrocortisone 1% Cream,Hydrocortisone,Cream,Tube,Atco Labs,896100100102,110.00,160.00,40,1,10,BATCH-HC-01,2027-09-30
+Adapalene 0.1% Gel,Adapalene,Gel,Tube,Galderma,896100100103,450.00,620.00,25,1,5,BATCH-ADP-01,2027-06-30
