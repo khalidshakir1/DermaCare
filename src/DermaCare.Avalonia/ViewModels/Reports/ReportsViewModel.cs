@@ -31,6 +31,7 @@ public class ReportsViewModel : ViewModelBase
     private string? _supplierFilter;
     private ClinicReportSummary? _summary;
     private string? _statusMessage;
+    private bool _isStatusError;
 
     private readonly AsyncRelayCommand _exportExcelCommand;
     private readonly AsyncRelayCommand _exportPdfCommand;
@@ -131,6 +132,18 @@ public class ReportsViewModel : ViewModelBase
         get => _statusMessage;
         set => SetProperty(ref _statusMessage, value);
     }
+
+    public bool IsStatusError
+    {
+        get => _isStatusError;
+        set
+        {
+            if (SetProperty(ref _isStatusError, value))
+                OnPropertyChanged(nameof(StatusForeground));
+        }
+    }
+
+    public string StatusForeground => IsStatusError ? "#D32F2F" : "#00796B";
 
     public ICommand DailyClosingCommand { get; }
     public ICommand WeeklyReportCommand { get; }
@@ -330,26 +343,25 @@ public class ReportsViewModel : ViewModelBase
     {
         if (_summary is null)
         {
+            IsStatusError = true;
             StatusMessage = "Generate a report first.";
             return;
         }
-        if (string.IsNullOrWhiteSpace(CloudSyncClient.ActiveToken))
-        {
-            StatusMessage = "Connect to Cloud in Settings -> License & Trial first.";
-            return;
-        }
 
-        var res = await CloudSyncClient.SyncReportsAsync(
-            CloudSyncClient.ActiveServerUrl,
-            CloudSyncClient.ActiveToken,
+        IsStatusError = false;
+        StatusMessage = $"Syncing reports to {CloudSyncClient.ActiveServerUrl}...";
+
+        var res = await CloudSyncClient.SyncReportsWithAutoReconnectAsync(
+            _posStore,
             _summary,
             StockItems.ToList(),
             ExpiringBatches.ToList(),
             SupplierReports.ToList(),
             AuditLogs.ToList());
 
+        IsStatusError = !res.Success;
         StatusMessage = res.Success
-            ? $"Synced all reports to {CloudSyncClient.ActiveServerUrl} (Mobile App & Web)."
-            : res.ErrorMessage;
+            ? $"Synced all reports to {CloudSyncClient.ActiveServerUrl} at {DateTime.Now:HH:mm:ss} (Mobile App & Web)."
+            : (res.ErrorMessage ?? "Cloud sync failed.");
     }
 }

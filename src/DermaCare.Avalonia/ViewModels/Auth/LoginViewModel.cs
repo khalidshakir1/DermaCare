@@ -246,6 +246,8 @@ public class LoginViewModel : ViewModelBase
 
                 if (cloud.Success)
                 {
+                    CloudSyncClient.SaveSessionToStore(_posStore, CloudSyncClient.ActiveServerUrl, Username, Password, cloud.Token);
+
                     if (!string.IsNullOrWhiteSpace(cloud.LicenseKey) &&
                         LicenseKeyHelper.TryValidateKey(cloud.LicenseKey, out int seats, out bool pos, out bool inv, out bool app, out bool rep))
                     {
@@ -294,6 +296,27 @@ public class LoginViewModel : ViewModelBase
                         ErrorMessage = cloud.ErrorMessage ?? "Your clinic license session is PAUSED by DevStackX (0318-0474733).");
                     return;
                 }
+            }
+            else if (!currentLic.IsOfflineOnly)
+            {
+                CloudSyncClient.RestoreFromStore(_posStore);
+                var loginUser = Username;
+                var loginPass = Password;
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var cfg = _posStore.GetCloudConfig();
+                        var u = string.IsNullOrWhiteSpace(cfg.Username) ? loginUser : cfg.Username;
+                        var p = string.IsNullOrWhiteSpace(cfg.Password) ? loginPass : cfg.Password;
+                        if (string.IsNullOrWhiteSpace(u) || string.IsNullOrWhiteSpace(p)) return;
+                        var url = string.IsNullOrWhiteSpace(cfg.ServerUrl) ? CloudSyncClient.ActiveServerUrl : cfg.ServerUrl;
+                        var cloud = await CloudSyncClient.LoginAsync(url, u, p);
+                        if (cloud.Success)
+                            CloudSyncClient.SaveSessionToStore(_posStore, CloudSyncClient.ActiveServerUrl, u, p, cloud.Token);
+                    }
+                    catch { /* background refresh should never block offline login */ }
+                });
             }
 
             await Dispatcher.UIThread.InvokeAsync(() =>
@@ -428,6 +451,7 @@ public class LoginViewModel : ViewModelBase
                 ErrorMessage = res.ErrorMessage;
                 return;
             }
+            CloudSyncClient.SaveSessionToStore(_posStore, CloudSyncClient.ActiveServerUrl, Username, NewPassword, CloudSyncClient.ActiveToken);
         }
 
         // Provision/update local user password or sign in

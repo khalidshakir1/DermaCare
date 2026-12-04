@@ -165,6 +165,15 @@ public class LicenseInfo
     }
 }
 
+public class CloudSyncConfig
+{
+    public string ServerUrl { get; set; } = "https://derma.devstackx.com";
+    public string Username { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
+    public string ActiveToken { get; set; } = string.Empty;
+    public DateTime? LastSyncUtc { get; set; }
+}
+
 public class PharmacyPosStore
 {
     private readonly string _connectionString;
@@ -306,6 +315,17 @@ public class PharmacyPosStore
             );
 
             INSERT OR IGNORE INTO LicenseConfig (Id, TrialStartUtc) VALUES (1, datetime('now'));
+
+            CREATE TABLE IF NOT EXISTS CloudConfig (
+                Id INTEGER PRIMARY KEY CHECK (Id = 1),
+                ServerUrl TEXT NOT NULL DEFAULT 'https://derma.devstackx.com',
+                Username TEXT NOT NULL DEFAULT '',
+                Password TEXT NOT NULL DEFAULT '',
+                ActiveToken TEXT NOT NULL DEFAULT '',
+                LastSyncUtc TEXT NULL
+            );
+
+            INSERT OR IGNORE INTO CloudConfig (Id) VALUES (1);
             """;
         cmd.ExecuteNonQuery();
     }
@@ -984,6 +1004,48 @@ public class PharmacyPosStore
         cmd.Parameters.AddWithValue("$app", info.EnableAppointments ? 1 : 0);
         cmd.Parameters.AddWithValue("$rep", info.EnableReports ? 1 : 0);
         cmd.Parameters.AddWithValue("$setup", info.IsClinicSetupComplete ? 1 : 0);
+        cmd.ExecuteNonQuery();
+    }
+
+    public CloudSyncConfig GetCloudConfig()
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT ServerUrl, Username, Password, ActiveToken, LastSyncUtc FROM CloudConfig WHERE Id = 1";
+        using var r = cmd.ExecuteReader();
+        if (!r.Read()) return new CloudSyncConfig();
+
+        var url = r.GetString(0);
+        return new CloudSyncConfig
+        {
+            ServerUrl = string.IsNullOrWhiteSpace(url) ? "https://derma.devstackx.com" : url.Trim().TrimEnd('/'),
+            Username = r.GetString(1),
+            Password = r.GetString(2),
+            ActiveToken = r.GetString(3),
+            LastSyncUtc = r.IsDBNull(4) ? null : DateTime.TryParse(r.GetString(4), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var ls) ? ls : null
+        };
+    }
+
+    public void SaveCloudConfig(CloudSyncConfig config)
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE CloudConfig SET
+                ServerUrl = $url,
+                Username = $u,
+                Password = $p,
+                ActiveToken = $t,
+                LastSyncUtc = $ls
+            WHERE Id = 1
+            """;
+        cmd.Parameters.AddWithValue("$url", string.IsNullOrWhiteSpace(config.ServerUrl) ? "https://derma.devstackx.com" : config.ServerUrl.Trim().TrimEnd('/'));
+        cmd.Parameters.AddWithValue("$u", config.Username?.Trim() ?? string.Empty);
+        cmd.Parameters.AddWithValue("$p", config.Password ?? string.Empty);
+        cmd.Parameters.AddWithValue("$t", config.ActiveToken?.Trim() ?? string.Empty);
+        cmd.Parameters.AddWithValue("$ls", config.LastSyncUtc.HasValue ? config.LastSyncUtc.Value.ToString("O") : (object)DBNull.Value);
         cmd.ExecuteNonQuery();
     }
 }

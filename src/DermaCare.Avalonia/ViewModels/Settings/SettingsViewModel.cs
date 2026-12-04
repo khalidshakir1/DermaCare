@@ -241,6 +241,8 @@ public class SettingsViewModel : ViewModelBase
     {
         var profile = await _adminService.GetClinicProfileAsync();
         var posSettings = _posStore.GetSettings();
+        var cloudCfg = _posStore.GetCloudConfig();
+        CloudSyncClient.RestoreFromStore(_posStore);
         var roles = await _adminService.GetRolesAsync();
         var logs = await _adminService.GetRecentAuditLogsAsync();
 
@@ -248,6 +250,12 @@ public class SettingsViewModel : ViewModelBase
         {
             ClinicProfile = profile;
             PosSettings = posSettings;
+            if (!string.IsNullOrWhiteSpace(cloudCfg.ServerUrl))
+                CloudServerUrl = cloudCfg.ServerUrl;
+            if (!string.IsNullOrWhiteSpace(cloudCfg.Username))
+                CloudUsername = cloudCfg.Username;
+            if (!string.IsNullOrWhiteSpace(cloudCfg.Password))
+                CloudPassword = cloudCfg.Password;
             Roles.Clear();
             foreach (var r in roles) Roles.Add(r);
             SelectedRole = Roles.FirstOrDefault();
@@ -456,10 +464,12 @@ public class SettingsViewModel : ViewModelBase
             OnPropertyChanged(nameof(LicenseInfo));
         }
 
+        CloudSyncClient.SaveSessionToStore(_posStore, CloudSyncClient.ActiveServerUrl, CloudUsername, CloudPassword, res.Token);
+
         CloudMustChangePassword = res.MustChangePassword;
         StatusMessage = res.MustChangePassword
             ? "Connected! First login detected — please set your new Cloud password below."
-            : "Connected to DevStackX Cloud! You can now sync reports to mobile.";
+            : $"Connected to {CloudSyncClient.ActiveServerUrl}! Go to Reports -> Sync to Mobile / Cloud to push data.";
     }
 
     private async Task ChangeCloudPasswordAsync()
@@ -480,6 +490,7 @@ public class SettingsViewModel : ViewModelBase
         CloudPassword = CloudNewPassword;
         CloudNewPassword = string.Empty;
         CloudMustChangePassword = false;
+        CloudSyncClient.SaveSessionToStore(_posStore, CloudSyncClient.ActiveServerUrl, CloudUsername, CloudPassword, CloudSyncClient.ActiveToken);
         StatusMessage = "Cloud password updated! Account is now secured.";
     }
 

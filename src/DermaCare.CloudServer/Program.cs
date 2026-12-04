@@ -130,18 +130,39 @@ app.MapPost("/api/license/check", (HttpRequest req, CloudDb db) =>
 
 app.MapPost("/api/sync/reports", async (HttpRequest req, CloudDb db) =>
 {
-    var session = db.ValidateSession(GetBearerToken(req));
-    if (session is null || session.Value.ClinicId is null) return Results.Unauthorized();
+    var token = GetBearerToken(req);
+    var session = db.ValidateSession(token);
+    if (session is null || session.Value.ClinicId is null)
+    {
+        Console.WriteLine($"[Sync] Rejected 401: missing/expired session token.");
+        return Results.Json(new { error = "Invalid or expired cloud session. Please reconnect." }, statusCode: 401);
+    }
+
     var clinic = db.GetClinicById(session.Value.ClinicId.Value);
     if (clinic is null || clinic.IsPaused)
+    {
+        Console.WriteLine($"[Sync] Rejected 403: clinic {session.Value.ClinicId} missing or paused.");
         return Results.Json(new { error = "License is paused." }, statusCode: 403);
+    }
 
     using var reader = new StreamReader(req.Body);
     var json = await reader.ReadToEndAsync();
-    if (string.IsNullOrWhiteSpace(json)) return Results.BadRequest();
+    if (string.IsNullOrWhiteSpace(json))
+        return Results.BadRequest(new { error = "Empty sync payload." });
 
-    db.SaveSnapshot(clinic.ClinicId, json);
-    return Results.Ok(new { syncedAtUtc = DateTime.UtcNow });
+    try
+    {
+        using var _ = JsonDocument.Parse(json);
+    }
+    catch (JsonException ex)
+    {
+        Console.WriteLine($"[Sync] Rejected 400 for clinic {clinic.ClinicId}: invalid JSON ({ex.Message})");
+        return Results.BadRequest(new { error = "Invalid JSON payload." });
+    }
+
+    var syncedAtUtc = db.SaveSnapshot(clinic.ClinicId, json);
+    Console.WriteLine($"[Sync] Saved snapshot for clinic {clinic.ClinicId} ({clinic.ClinicName}), {json.Length} bytes at {syncedAtUtc:O}");
+    return Results.Ok(new { syncedAtUtc, clinicId = clinic.ClinicId });
 });
 
 app.MapGet("/api/reports/summary", (HttpRequest req, CloudDb db) =>
@@ -156,7 +177,10 @@ app.MapGet("/api/reports/summary", (HttpRequest req, CloudDb db) =>
     var (payloadJson, updatedAt) = db.GetSnapshot(clinic.ClinicId);
     JsonElement? snapshot = null;
     if (!string.IsNullOrWhiteSpace(payloadJson))
-        snapshot = JsonDocument.Parse(payloadJson).RootElement;
+    {
+        using var doc = JsonDocument.Parse(payloadJson);
+        snapshot = doc.RootElement.Clone();
+    }
 
     return Results.Ok(new
     {

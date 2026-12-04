@@ -31,7 +31,10 @@
 <body>
   <header>
     <div><strong id="hdrTitle">DermaCare Clinic Owner</strong></div>
-    <button id="outBtn" style="display:none;background:#00695c;color:#fff;border:0;padding:6px 10px;border-radius:6px;" onclick="logout()">Sign Out</button>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button id="refBtn" style="display:none;background:#00695c;color:#fff;border:0;padding:6px 10px;border-radius:6px;cursor:pointer;" onclick="loadSummary()">Refresh</button>
+      <button id="outBtn" style="display:none;background:#00695c;color:#fff;border:0;padding:6px 10px;border-radius:6px;cursor:pointer;" onclick="logout()">Sign Out</button>
+    </div>
   </header>
 
   <div class="wrap">
@@ -142,7 +145,13 @@
       loginView.style.display = 'none';
       pwView.style.display = 'none';
       appView.style.display = 'block';
+      refBtn.style.display = 'inline-block';
       outBtn.style.display = 'inline-block';
+
+      if (!r.ok) {
+        syncLabel.textContent = d.error || `Error loading summary (${r.status})`;
+        return;
+      }
 
       hdrTitle.textContent = d.clinic.clinicName;
       clinicLabel.textContent = `${d.clinic.clinicName} (${d.clinic.licenseKey})`;

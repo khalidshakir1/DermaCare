@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -36,9 +37,15 @@ public class CloudDb
 
     public CloudDb(IConfiguration config)
     {
-        var dbPath = config["DatabasePath"] ?? Path.Combine(AppContext.BaseDirectory, "dermacare_cloud.db");
+        var configuredPath = config["DatabasePath"];
+        var dbPath = string.IsNullOrWhiteSpace(configuredPath)
+            ? Path.Combine(AppContext.BaseDirectory, "dermacare_cloud.db")
+            : Path.IsPathRooted(configuredPath)
+                ? configuredPath
+                : Path.Combine(AppContext.BaseDirectory, configuredPath);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(dbPath))!);
         _connStr = $"Data Source={dbPath}";
+        Console.WriteLine($"[CloudDb] Using SQLite database: {Path.GetFullPath(dbPath)}");
         EnsureSchema();
     }
 
@@ -152,7 +159,7 @@ public class CloudDb
         cmd.Parameters.AddWithValue("$t", token);
         using var r = cmd.ExecuteReader();
         if (!r.Read()) return null;
-        if (DateTime.TryParse(r.GetString(3), out var exp) && exp < DateTime.UtcNow) return null;
+        if (DateTime.TryParse(r.GetString(3), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var exp) && exp < DateTime.UtcNow) return null;
         return (r.GetString(0), r.IsDBNull(1) ? null : r.GetInt32(1), r.GetString(2));
     }
 
@@ -297,30 +304,17 @@ public class CloudDb
         cmd.Parameters.AddWithValue("$rep", rep ? 1 : 0);
         cmd.Parameters.AddWithValue("$id", clinicId);
         cmd.ExecuteNonQuery();
-
-        // Safe column migration for existing cloud DBs
-        foreach (var colSql in new[]
-        {
-            "ALTER TABLE Clinics ADD COLUMN IsOfflineOnly INTEGER NOT NULL DEFAULT 0",
-            "ALTER TABLE Clinics ADD COLUMN DurationMonths INTEGER NOT NULL DEFAULT 12"
-        })
-        {
-            try
-            {
-                using var alter = conn.CreateCommand();
-                alter.CommandText = colSql;
-                alter.ExecuteNonQuery();
-            }
-            catch { /* Column already exists */ }
-        }
     }
 
-    public void SaveSnapshot(int clinicId, string payloadJson)
+    public DateTime SaveSnapshot(int clinicId, string payloadJson)
     {
-        var now = DateTime.UtcNow.ToString("O");
+        var nowUtc = DateTime.UtcNow;
+        var nowStr = nowUtc.ToString("O");
         using var conn = new SqliteConnection(_connStr);
         conn.Open();
+        using var tx = conn.BeginTransaction();
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = """
             INSERT INTO ClinicSnapshots (ClinicId, PayloadJson, UpdatedAtUtc)
             VALUES ($id, $json, $dt)
@@ -329,24 +323,10 @@ public class CloudDb
             """;
         cmd.Parameters.AddWithValue("$id", clinicId);
         cmd.Parameters.AddWithValue("$json", payloadJson);
-        cmd.Parameters.AddWithValue("$dt", now);
+        cmd.Parameters.AddWithValue("$dt", nowStr);
         cmd.ExecuteNonQuery();
-
-        // Safe column migration for existing cloud DBs
-        foreach (var colSql in new[]
-        {
-            "ALTER TABLE Clinics ADD COLUMN IsOfflineOnly INTEGER NOT NULL DEFAULT 0",
-            "ALTER TABLE Clinics ADD COLUMN DurationMonths INTEGER NOT NULL DEFAULT 12"
-        })
-        {
-            try
-            {
-                using var alter = conn.CreateCommand();
-                alter.CommandText = colSql;
-                alter.ExecuteNonQuery();
-            }
-            catch { /* Column already exists */ }
-        }
+        tx.Commit();
+        return nowUtc;
     }
 
     public (string? PayloadJson, DateTime? UpdatedAtUtc) GetSnapshot(int clinicId)
@@ -358,7 +338,7 @@ public class CloudDb
         cmd.Parameters.AddWithValue("$id", clinicId);
         using var r = cmd.ExecuteReader();
         if (!r.Read()) return (null, null);
-        return (r.GetString(0), DateTime.TryParse(r.GetString(1), out var dt) ? dt : null);
+        return (r.GetString(0), DateTime.TryParse(r.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dt) ? dt : null);
     }
 
     private static ClinicRecord MapClinic(SqliteDataReader r) => new()
@@ -374,14 +354,14 @@ public class CloudDb
         IsTrial = r.GetInt32(8) == 1,
         IsOfflineOnly = r.GetInt32(9) == 1,
         DurationMonths = r.GetInt32(10),
-        TrialEndsUtc = DateTime.TryParse(r.GetString(11), out var te) ? te : DateTime.UtcNow,
+        TrialEndsUtc = DateTime.TryParse(r.GetString(11), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var te) ? te : DateTime.UtcNow,
         IsPaused = r.GetInt32(12) == 1,
         MaxReceptionists = r.GetInt32(13),
         EnablePos = r.GetInt32(14) == 1,
         EnableInventory = r.GetInt32(15) == 1,
         EnableAppointments = r.GetInt32(16) == 1,
         EnableReports = r.GetInt32(17) == 1,
-        LastSyncUtc = r.IsDBNull(18) ? null : DateTime.TryParse(r.GetString(18), out var ls) ? ls : null,
-        CreatedAt = DateTime.TryParse(r.GetString(19), out var ca) ? ca : DateTime.UtcNow
+        LastSyncUtc = r.IsDBNull(18) ? null : DateTime.TryParse(r.GetString(18), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var ls) ? ls : null,
+        CreatedAt = DateTime.TryParse(r.GetString(19), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var ca) ? ca : DateTime.UtcNow
     };
 }
