@@ -56,7 +56,16 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.ShutdownRequested += (_, _) => Log.CloseAndFlush();
+            desktop.ShutdownRequested += (_, _) =>
+            {
+                try
+                {
+                    Services.GetService<CloudAutoSyncManager>()?.FlushAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
+                    Services.GetService<CloudAutoSyncManager>()?.Dispose();
+                }
+                catch { }
+                Log.CloseAndFlush();
+            };
             desktop.ShutdownMode = global::Avalonia.Controls.ShutdownMode.OnExplicitShutdown;
             var splash = new SplashWindow();
             desktop.MainWindow = splash;
@@ -183,6 +192,7 @@ public partial class App : Application
 
         // Navigation, Dialogs & ViewModels
         services.AddSingleton<PharmacyPosStore>();
+        services.AddSingleton<CloudAutoSyncManager>();
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<IFileDialogService, FileDialogService>();
         services.AddSingleton<MainViewModel>();

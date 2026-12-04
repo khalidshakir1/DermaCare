@@ -210,6 +210,7 @@ public class AppointmentCalendarViewModel : ViewModelBase
     {
         if (SelectedAppointment is null) return;
         await _appointmentService.UpdateStatusAsync(SelectedAppointment.AppointmentId, status, reason);
+        CloudSyncClient.NotifyDataChanged("appointment-status");
         CancellationReason = string.Empty;
         await LoadAppointmentsAsync();
     }

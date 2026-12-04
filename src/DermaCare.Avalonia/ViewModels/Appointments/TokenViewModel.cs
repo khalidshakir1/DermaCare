@@ -199,6 +199,7 @@ public class TokenViewModel : ViewModelBase
         var clinic = await _billingService.GetClinicProfileAsync();
         await ReceiptPrintHelper.ShowTokenSlipAsync(result.Data, clinic);
         StatusMessage = $"Issued Walk-In Token {result.Data.TokenNumber}.";
+        CloudSyncClient.NotifyDataChanged("walkin-token");
         await LoadAsync();
     }
 
@@ -217,6 +218,7 @@ public class TokenViewModel : ViewModelBase
         var clinic = await _billingService.GetClinicProfileAsync();
         await ReceiptPrintHelper.ShowTokenSlipAsync(result.Data, clinic);
         StatusMessage = $"Issued Appointment Token {result.Data.TokenNumber} for {result.Data.DisplayPatientName}.";
+        CloudSyncClient.NotifyDataChanged("appointment-token");
         await LoadAsync();
     }
 

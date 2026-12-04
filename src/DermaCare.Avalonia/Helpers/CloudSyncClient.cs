@@ -34,6 +34,13 @@ public static class CloudSyncClient
     public static string ActiveServerUrl { get; set; } = "https://derma.devstackx.com";
     public static DateTime? LastSyncedAtUtc { get; private set; }
 
+    public static event Action<string>? DataChanged;
+
+    public static void NotifyDataChanged(string source = "update")
+    {
+        DataChanged?.Invoke(source);
+    }
+
     public static void RestoreFromStore(PharmacyPosStore posStore)
     {
         var cfg = posStore.GetCloudConfig();

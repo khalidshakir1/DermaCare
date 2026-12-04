@@ -936,6 +936,7 @@ public class PharmacyPosStore
         cmd.Parameters.AddWithValue("$a", supplier.Address?.Trim() ?? string.Empty);
         cmd.Parameters.AddWithValue("$no", supplier.Notes?.Trim() ?? string.Empty);
         cmd.ExecuteNonQuery();
+        CloudSyncClient.NotifyDataChanged("supplier");
     }
 
     public void DeleteSupplier(int supplierId)
@@ -946,6 +947,7 @@ public class PharmacyPosStore
         cmd.CommandText = "DELETE FROM Suppliers WHERE SupplierId = $id";
         cmd.Parameters.AddWithValue("$id", supplierId);
         cmd.ExecuteNonQuery();
+        CloudSyncClient.NotifyDataChanged("supplier-deleted");
     }
 
     public LicenseInfo GetLicenseInfo()

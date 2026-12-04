@@ -300,6 +300,7 @@ public class SettingsViewModel : ViewModelBase
         {
             LicenseInfo.IsClinicSetupComplete = true;
             _posStore.SaveLicenseInfo(LicenseInfo);
+            CloudSyncClient.NotifyDataChanged("clinic-profile");
         }
         StatusMessage = result.Success ? "Clinic profile saved." : result.ErrorMessage;
     }
@@ -465,6 +466,7 @@ public class SettingsViewModel : ViewModelBase
         }
 
         CloudSyncClient.SaveSessionToStore(_posStore, CloudSyncClient.ActiveServerUrl, CloudUsername, CloudPassword, res.Token);
+        CloudSyncClient.NotifyDataChanged("cloud-connected");
 
         CloudMustChangePassword = res.MustChangePassword;
         StatusMessage = res.MustChangePassword

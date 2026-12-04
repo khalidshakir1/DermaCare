@@ -1045,6 +1045,7 @@ public class InvoiceViewModel : ViewModelBase
 
             _lastCashTendered = cashTendered;
             _lastCustomerPhone = phone;
+            CloudSyncClient.NotifyDataChanged("invoice-created");
             _allMedicines = (await _inventoryService.GetMedicinesAsync()).ToList();
 
             await Dispatcher.UIThread.InvokeAsync(() =>
@@ -1171,6 +1172,8 @@ public class InvoiceViewModel : ViewModelBase
             var targetId = SelectedInvoice.InvoiceId;
             var billNumber = SelectedInvoice.BillNumber;
             var result = await _billingService.RecordPaymentAsync(targetId, PaymentAmount, PaymentMethod);
+            if (result.Success)
+                CloudSyncClient.NotifyDataChanged("payment-recorded");
             await Dispatcher.UIThread.InvokeAsync(() =>
                 StatusMessage = result.Success ? $"Payment recorded on {billNumber}." : result.ErrorMessage);
             await LoadRecentInvoicesAsync();

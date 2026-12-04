@@ -50,6 +50,8 @@
                         </TextBox>
                         <Button Classes="primary" Content="Search" Command="{Binding SearchCommand}" />
                         <Button Content="Refresh" Command="{Binding RefreshCommand}" />
+                        <Button Content="Bulk Import (CSV/JSON)" Command="{Binding ImportMedicinesCommand}" IsVisible="{Binding CanEditInventory}" />
+                        <Button Content="CSV Template" Command="{Binding ExportImportTemplateCommand}" IsVisible="{Binding CanEditInventory}" />
                     </StackPanel>
 
                     <Border Grid.Row="1" Background="#E3F2FD" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">

@@ -146,6 +146,7 @@ public class AppointmentFormViewModel : ViewModelBase
                 return;
             }
 
+            CloudSyncClient.NotifyDataChanged("appointment");
             _navigationService.NavigateTo<AppointmentCalendarViewModel>();
         });
     }

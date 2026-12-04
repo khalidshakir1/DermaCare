@@ -1,0 +1,105 @@
+name: Test, Publish & Deploy DermaCare.CloudServer (linux-arm64)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  test-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore & Test Core Suite
+        env:
+          DOTNET_ROLL_FORWARD: Major
+        run: |
+          dotnet restore tests/DermaCare.Core.Tests/DermaCare.Core.Tests.csproj
+          dotnet test tests/DermaCare.Core.Tests/DermaCare.Core.Tests.csproj -c Release --no-restore
+
+      - name: Publish DermaCare.CloudServer (linux-arm64)
+        run: |
+          dotnet restore src/DermaCare.CloudServer/DermaCare.CloudServer.csproj -r linux-arm64
+          dotnet publish src/DermaCare.CloudServer/DermaCare.CloudServer.csproj \
+            -c Release \
+            -r linux-arm64 \
+            --self-contained true \
+            --no-restore \
+            -o ./publish/cloud-arm64
+
+      - name: Package Clean Archive (Exclude DB & Production Config)
+        run: |
+          rm -f ./publish/cloud-arm64/dermacare_cloud.db* \
+                ./publish/cloud-arm64/appsettings.Production.json
+          tar -czf ./publish/cloudserver-linux-arm64.tar.gz -C ./publish/cloud-arm64 .
+
+      - name: Upload CloudServer Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudserver-linux-arm64
+          path: ./publish/cloudserver-linux-arm64.tar.gz
+
+  deploy-oracle-vm:
+    needs: test-and-publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download CloudServer Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: cloudserver-linux-arm64
+          path: ./artifact
+
+      - name: Configure SSH Key
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+      - name: Upload Archive & Deploy via SSH
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          HOST="${VM_HOST:-130.61.18.215}"
+          USER="${VM_USER:-ubuntu}"
+
+          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new \
+            ./artifact/cloudserver-linux-arm64.tar.gz \
+            "${USER}@${HOST}:/tmp/cloudserver-linux-arm64.tar.gz"
+
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new "${USER}@${HOST}" << 'REMOTE'
+            set -euo pipefail
+            APP_DIR="/home/ubuntu/dermacare"
+            BACKUP_DIR="${APP_DIR}/backups"
+            STAMP="$(date +%Y%m%d-%H%M%S)"
+
+            mkdir -p "${APP_DIR}" "${BACKUP_DIR}"
+            if [ -f "${APP_DIR}/dermacare_cloud.db" ]; then
+              if command -v sqlite3 >/dev/null 2>&1; then
+                sqlite3 "${APP_DIR}/dermacare_cloud.db" ".backup '${BACKUP_DIR}/dermacare_cloud.db.${STAMP}'"
+              else
+                cp "${APP_DIR}/dermacare_cloud.db" "${BACKUP_DIR}/dermacare_cloud.db.${STAMP}"
+              fi
+              echo "Backed up dermacare_cloud.db -> ${BACKUP_DIR}/dermacare_cloud.db.${STAMP}"
+            fi
+
+            sudo /usr/bin/systemctl stop dermacare.service || true
+            tar -xzf /tmp/cloudserver-linux-arm64.tar.gz -C "${APP_DIR}"
+            chmod +x "${APP_DIR}/DermaCare.CloudServer"
+            rm -f /tmp/cloudserver-linux-arm64.tar.gz
+
+            sudo /usr/bin/systemctl start dermacare.service
+            sleep 3
+            sudo /usr/bin/systemctl is-active --quiet dermacare.service
+
+            curl -fsS http://127.0.0.1:5080/ >/dev/null
+            curl -fsS https://derma.devstackx.com/ >/dev/null
+            echo "Deployment & health checks succeeded."
+          REMOTE

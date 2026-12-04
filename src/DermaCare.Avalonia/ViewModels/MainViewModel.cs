@@ -25,6 +25,7 @@ public class MainViewModel : ViewModelBase
     private readonly ICurrentSession _session;
     private readonly IAuthService _authService;
     private readonly PharmacyPosStore _posStore;
+    private readonly CloudAutoSyncManager _autoSync;
     private string _pageTitle = "Sign In";
     private bool _isDarkTheme;
     private string? _toastMessage;
@@ -33,15 +34,22 @@ public class MainViewModel : ViewModelBase
         INavigationService navigationService,
         ICurrentSession session,
         IAuthService authService,
-        PharmacyPosStore posStore)
+        PharmacyPosStore posStore,
+        CloudAutoSyncManager autoSync)
     {
         _navigationService = navigationService;
         _session = session;
         _authService = authService;
         _posStore = posStore;
+        _autoSync = autoSync;
 
         _navigationService.CurrentViewChanged += () => OnPropertyChanged(nameof(CurrentView));
         _session.SessionChanged += OnSessionChanged;
+        _autoSync.StatusChanged += () => Dispatcher.UIThread.Post(() =>
+        {
+            OnPropertyChanged(nameof(CloudSyncStatusText));
+            OnPropertyChanged(nameof(CloudSyncStatusForeground));
+        });
 
         NavigateDashboardCommand = new RelayCommand(() =>
         {
@@ -157,6 +165,11 @@ public class MainViewModel : ViewModelBase
     }
 
     public bool HasToast => !string.IsNullOrWhiteSpace(ToastMessage);
+    public string CloudSyncStatusText => $"Cloud: {_autoSync.StatusText}";
+    public IBrush CloudSyncStatusForeground => SolidColorBrush.Parse(
+        _autoSync.IsSyncError ? "#D32F2F"
+        : _autoSync.StatusText.StartsWith("Synced", StringComparison.OrdinalIgnoreCase) ? "#00796B"
+        : "#EF6C00");
 
     public ICommand NavigateDashboardCommand { get; }
     public ICommand NavigatePatientsCommand { get; }
@@ -231,6 +244,12 @@ public class MainViewModel : ViewModelBase
 
     private void Logout()
     {
+        _ = FlushAndLogoutAsync();
+    }
+
+    private async Task FlushAndLogoutAsync()
+    {
+        await _autoSync.FlushAsync(TimeSpan.FromSeconds(3));
         _authService.Logout();
         PageTitle = "Sign In";
         _navigationService.NavigateTo<LoginViewModel>();

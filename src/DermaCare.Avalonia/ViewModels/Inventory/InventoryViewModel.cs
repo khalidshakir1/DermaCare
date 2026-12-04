@@ -43,6 +43,7 @@ public class InventoryViewModel : ViewModelBase
     private readonly ICurrentSession _session;
     private readonly PharmacyPosStore _posStore;
     private readonly DermaDbContext _db;
+    private readonly IFileDialogService _fileDialogService;
     private readonly SemaphoreSlim _loadLock = new(1, 1);
 
     private string _searchQuery = string.Empty;
@@ -134,12 +135,14 @@ public class InventoryViewModel : ViewModelBase
         IInventoryService inventoryService,
         ICurrentSession session,
         PharmacyPosStore posStore,
-        DermaDbContext db)
+        DermaDbContext db,
+        IFileDialogService fileDialogService)
     {
         _inventoryService = inventoryService;
         _session = session;
         _posStore = posStore;
         _db = db;
+        _fileDialogService = fileDialogService;
 
         Medicines = new ObservableCollection<Medicine>();
         FilteredStockMedicines = new ObservableCollection<Medicine>();
@@ -178,6 +181,8 @@ public class InventoryViewModel : ViewModelBase
 
         FilterBulkCommand = new RelayCommand(LoadBulkRows);
         SaveBulkCommand = new AsyncRelayCommand(SaveBulkRowsAsync);
+        ImportMedicinesCommand = new AsyncRelayCommand(ImportMedicinesAsync);
+        ExportImportTemplateCommand = new AsyncRelayCommand(ExportImportTemplateAsync);
 
         ConvertLooseToPacksCommand = new RelayCommand(() =>
         {
@@ -442,6 +447,8 @@ public class InventoryViewModel : ViewModelBase
     public ICommand RefreshCommand { get; }
     public ICommand FilterBulkCommand { get; }
     public ICommand SaveBulkCommand { get; }
+    public ICommand ImportMedicinesCommand { get; }
+    public ICommand ExportImportTemplateCommand { get; }
     public ICommand ConvertLooseToPacksCommand { get; }
     public ICommand ApplyMarginCommand { get; }
     public ICommand AddPurchaseLineCommand { get; }
@@ -608,6 +615,7 @@ public class InventoryViewModel : ViewModelBase
 
             await _db.SaveChangesAsync();
             StatusMessage = $"Saved bulk updates for {updated} products.";
+            CloudSyncClient.NotifyDataChanged("inventory-bulk");
             await LoadAllAsync();
         }
         catch (Exception ex)
@@ -975,6 +983,7 @@ public class InventoryViewModel : ViewModelBase
         ClearMedicineForm();
         ShowQuickNewItem = false;
         StatusMessage = $"Added medicine '{result.Data.Name}'.";
+        CloudSyncClient.NotifyDataChanged("medicine-added");
         await LoadAllAsync();
         SelectedMedicine = Medicines.FirstOrDefault(m => m.MedicineId == result.Data.MedicineId);
     }
@@ -1014,6 +1023,8 @@ public class InventoryViewModel : ViewModelBase
         }
 
         StatusMessage = result.Success ? $"Updated '{result.Data!.Name}'." : result.ErrorMessage;
+        if (result.Success)
+            CloudSyncClient.NotifyDataChanged("medicine-updated");
         await LoadAllAsync();
     }
 
@@ -1051,6 +1062,7 @@ public class InventoryViewModel : ViewModelBase
         PurchasePacks = 1;
         PurchaseExtraLoose = 0;
         StatusMessage = $"Added {PurchaseQuantity} {SelectedMedicine.Unit}(s) to {SelectedMedicine.Name}.";
+        CloudSyncClient.NotifyDataChanged("stock-added");
         await LoadAllAsync();
         if (!string.IsNullOrWhiteSpace(addedSupplier) && !Suppliers.Contains(addedSupplier, StringComparer.OrdinalIgnoreCase))
             Suppliers.Add(addedSupplier);
@@ -1076,7 +1088,54 @@ public class InventoryViewModel : ViewModelBase
 
         AdjustNotes = string.Empty;
         StatusMessage = $"Recorded {AdjustType} ({AdjustQuantity}) for {SelectedMedicine.Name}.";
+        CloudSyncClient.NotifyDataChanged("stock-adjusted");
         await LoadAllAsync();
+    }
+
+    private async Task ImportMedicinesAsync()
+    {
+        try
+        {
+            var path = await _fileDialogService.OpenFileAsync(
+                "Import Medicines (CSV or JSON)",
+                "Medicine Files",
+                "csv",
+                "json");
+            if (string.IsNullOrWhiteSpace(path)) return;
+
+            StatusMessage = "Importing medicines...";
+            var userId = _session.CurrentUser?.UserId ?? 0;
+            var res = await MedicineBulkImporter.ImportFileAsync(path, _inventoryService, userId);
+            StatusMessage = res.SummaryText;
+            if (res.Imported > 0 || res.Updated > 0)
+                CloudSyncClient.NotifyDataChanged("medicine-bulk-import");
+            await LoadAllAsync();
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Import failed: {ex.Message}";
+        }
+    }
+
+    private async Task ExportImportTemplateAsync()
+    {
+        try
+        {
+            var path = await _fileDialogService.SaveFileAsync(
+                "Save Medicine Import CSV Template",
+                "medicines_import_template.csv",
+                "csv",
+                "CSV Files",
+                "csv");
+            if (string.IsNullOrWhiteSpace(path)) return;
+
+            await System.IO.File.WriteAllTextAsync(path, MedicineBulkImporter.CsvTemplateContent);
+            StatusMessage = $"Saved import template to {path}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not save template: {ex.Message}";
+        }
     }
 
     // Supplier Management Properties & Methods

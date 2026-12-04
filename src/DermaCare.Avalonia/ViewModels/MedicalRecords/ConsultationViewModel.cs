@@ -181,6 +181,8 @@ public class ConsultationViewModel : ViewModelBase
         };
 
         var result = await _recordService.SaveConsultationAsync(record);
+        if (result.Success)
+            CloudSyncClient.NotifyDataChanged("consultation");
         await Dispatcher.UIThread.InvokeAsync(() =>
             StatusMessage = result.Success ? "Consultation saved successfully." : result.ErrorMessage);
     }

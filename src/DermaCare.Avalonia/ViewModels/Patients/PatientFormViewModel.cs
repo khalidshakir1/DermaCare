@@ -156,6 +156,7 @@ public class PatientFormViewModel : ViewModelBase
             }
         }
 
+        CloudSyncClient.NotifyDataChanged("patient");
         await Dispatcher.UIThread.InvokeAsync(() => _navigationService.NavigateTo<PatientListViewModel>());
     }
 }
