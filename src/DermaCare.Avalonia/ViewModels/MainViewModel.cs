@@ -25,6 +25,7 @@ public class MainViewModel : ViewModelBase
     private readonly ICurrentSession _session;
     private readonly IAuthService _authService;
     private readonly PharmacyPosStore _posStore;
+    private readonly PosDraftState _posDraftState;
     private readonly CloudAutoSyncManager _autoSync;
     private string _pageTitle = "Sign In";
     private bool _isDarkTheme;
@@ -35,12 +36,14 @@ public class MainViewModel : ViewModelBase
         ICurrentSession session,
         IAuthService authService,
         PharmacyPosStore posStore,
+        PosDraftState posDraftState,
         CloudAutoSyncManager autoSync)
     {
         _navigationService = navigationService;
         _session = session;
         _authService = authService;
         _posStore = posStore;
+        _posDraftState = posDraftState;
         _autoSync = autoSync;
 
         _navigationService.CurrentViewChanged += () => OnPropertyChanged(nameof(CurrentView));
@@ -250,6 +253,7 @@ public class MainViewModel : ViewModelBase
     private async Task FlushAndLogoutAsync()
     {
         await _autoSync.FlushAsync(TimeSpan.FromSeconds(3));
+        _posDraftState.ClearAll();
         _authService.Logout();
         PageTitle = "Sign In";
         _navigationService.NavigateTo<LoginViewModel>();

@@ -38,8 +38,10 @@ public class DashboardViewModel : ViewModelBase
     private decimal _myTodaysRevenue;
     private int _myTodaysBillCount;
     private int _pendingQueueCount;
+    private int _selectedQueueTabIndex;
     private Appointment? _currentToken;
     private Appointment? _nextWaitingToken;
+    private Appointment? _selectedBookedAppointment;
 
     public DashboardViewModel(
         ICurrentSession session,
@@ -63,16 +65,18 @@ public class DashboardViewModel : ViewModelBase
         _posStore = posStore;
 
         TodaysQueue = new ObservableCollection<Appointment>();
+        BookedAppointments = new ObservableCollection<Appointment>();
         ReceptionistSummaries = new ObservableCollection<ReceptionistRevenueSummary>();
 
-        RefreshCommand = new AsyncRelayCommand(LoadSummaryAsync);
+        RefreshCommand = new AsyncRelayCommand(() => LoadSummaryAsync(waitForLock: true));
         OpenSaleSummaryCommand = new RelayCommand(() => _navigationService.NavigateTo<SaleSummaryViewModel>());
         OpenPosCommand = new RelayCommand(() => _navigationService.NavigateTo<InvoiceViewModel>());
         OpenBookTokenCommand = new RelayCommand(() =>
             _navigationService.NavigateTo<AppointmentFormViewModel>(vm => _ = vm.InitializeAsync(false, DateTime.Today)));
-        OpenTokensCommand = new RelayCommand(() => _navigationService.NavigateTo<TokenViewModel>());
+        OpenTokensCommand = new AsyncRelayCommand(OpenBookedAppointmentsTabAsync);
         OpenInventoryCommand = new RelayCommand(() => _navigationService.NavigateTo<InventoryViewModel>());
         IssueWalkInTokenCommand = new AsyncRelayCommand(IssueWalkInTokenAsync);
+        IssueBookedAppointmentTokenCommand = new AsyncRelayCommand<Appointment?>(IssueBookedAppointmentTokenAsync);
         CallNextTokenCommand = new AsyncRelayCommand(CallNextTokenAsync);
         PrintTokenCommand = new AsyncRelayCommand<Appointment?>(async appt =>
         {
@@ -86,16 +90,18 @@ public class DashboardViewModel : ViewModelBase
         {
             if (appt is not null)
             {
+                await ApplyOptimisticQueueStatusAsync(appt, AppointmentStatus.InProgress);
                 await _appointmentService.UpdateStatusAsync(appt.AppointmentId, AppointmentStatus.InProgress);
-                await LoadSummaryAsync();
+                await LoadSummaryAsync(waitForLock: true);
             }
         });
         CompleteTokenCommand = new AsyncRelayCommand<Appointment?>(async appt =>
         {
             if (appt is not null)
             {
+                await ApplyOptimisticQueueStatusAsync(appt, AppointmentStatus.Completed);
                 await _appointmentService.UpdateStatusAsync(appt.AppointmentId, AppointmentStatus.Completed);
-                await LoadSummaryAsync();
+                await LoadSummaryAsync(waitForLock: true);
             }
         });
 
@@ -103,7 +109,22 @@ public class DashboardViewModel : ViewModelBase
     }
 
     public ObservableCollection<Appointment> TodaysQueue { get; }
+    public ObservableCollection<Appointment> BookedAppointments { get; }
     public ObservableCollection<ReceptionistRevenueSummary> ReceptionistSummaries { get; }
+
+    public int SelectedQueueTabIndex
+    {
+        get => _selectedQueueTabIndex;
+        set => SetProperty(ref _selectedQueueTabIndex, value);
+    }
+
+    public Appointment? SelectedBookedAppointment
+    {
+        get => _selectedBookedAppointment;
+        set => SetProperty(ref _selectedBookedAppointment, value);
+    }
+
+    public bool HasNoBookedAppointments => BookedAppointments.Count == 0;
 
     public bool IsAdmin => _session.IsAdmin;
     public bool IsReceptionist => _session.IsReceptionist;
@@ -140,6 +161,7 @@ public class DashboardViewModel : ViewModelBase
     public ICommand OpenBookTokenCommand { get; }
     public ICommand OpenTokensCommand { get; }
     public ICommand IssueWalkInTokenCommand { get; }
+    public ICommand IssueBookedAppointmentTokenCommand { get; }
     public ICommand CallNextTokenCommand { get; }
     public ICommand OpenInventoryCommand { get; }
     public ICommand PrintTokenCommand { get; }
@@ -164,24 +186,124 @@ public class DashboardViewModel : ViewModelBase
             result.Data.Doctor = doc;
             var clinic = await _billingService.GetClinicProfileAsync();
             await ReceiptPrintHelper.ShowTokenSlipAsync(result.Data, clinic);
-            await LoadSummaryAsync();
+            await LoadSummaryAsync(waitForLock: true);
         }
+    }
+
+    private async Task OpenBookedAppointmentsTabAsync()
+    {
+        await LoadSummaryAsync(waitForLock: true);
+        await Dispatcher.UIThread.InvokeAsync(() => SelectedQueueTabIndex = 1);
+    }
+
+    private async Task IssueBookedAppointmentTokenAsync(Appointment? appt)
+    {
+        var target = appt ?? SelectedBookedAppointment;
+        if (target is null) return;
+
+        var result = await _appointmentService.IssueAppointmentTokenAsync(target.AppointmentId);
+        if (result.Success && result.Data is not null)
+        {
+            var clinic = await _billingService.GetClinicProfileAsync();
+            await ReceiptPrintHelper.ShowTokenSlipAsync(result.Data, clinic);
+            await LoadSummaryAsync(waitForLock: true);
+            await Dispatcher.UIThread.InvokeAsync(() => SelectedQueueTabIndex = 0);
+        }
+    }
+
+    public Task RefreshBookedAppointmentsAsync() => LoadSummaryAsync(waitForLock: true);
+
+    private static Appointment CloneWithStatus(Appointment src, AppointmentStatus status) => new()
+    {
+        AppointmentId = src.AppointmentId,
+        PatientId = src.PatientId,
+        DoctorId = src.DoctorId,
+        AppointmentDate = src.AppointmentDate,
+        AppointmentTime = src.AppointmentTime,
+        TokenNumber = src.TokenNumber,
+        Type = src.Type,
+        Status = status,
+        PatientName = src.PatientName,
+        PatientPhone = src.PatientPhone,
+        Notes = src.Notes,
+        CreatedAt = src.CreatedAt,
+        Patient = src.Patient,
+        Doctor = src.Doctor
+    };
+
+    private async Task ApplyOptimisticQueueStatusAsync(Appointment appt, AppointmentStatus status)
+    {
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            var updated = CloneWithStatus(appt, status);
+            var idx = TodaysQueue.IndexOf(appt);
+            if (idx >= 0) TodaysQueue[idx] = updated;
+
+            _currentToken = TodaysQueue.FirstOrDefault(a => a.Status == AppointmentStatus.InProgress);
+            _nextWaitingToken = TodaysQueue
+                .Where(a => a.Status is AppointmentStatus.Scheduled or AppointmentStatus.Confirmed)
+                .OrderBy(a => a.AppointmentTime)
+                .ThenBy(a => a.AppointmentId)
+                .FirstOrDefault();
+            PendingQueueCount = TodaysQueue.Count(a => a.Status is AppointmentStatus.Scheduled or AppointmentStatus.Confirmed or AppointmentStatus.InProgress);
+            OnPropertyChanged(nameof(CurrentTokenNumber));
+            OnPropertyChanged(nameof(CurrentTokenPatient));
+            OnPropertyChanged(nameof(NextWaitingText));
+        });
     }
 
     private async Task CallNextTokenAsync()
     {
-        if (_currentToken is not null)
-            await _appointmentService.UpdateStatusAsync(_currentToken.AppointmentId, AppointmentStatus.Completed);
+        var prev = _currentToken;
+        var next = _nextWaitingToken;
 
-        if (_nextWaitingToken is not null)
-            await _appointmentService.UpdateStatusAsync(_nextWaitingToken.AppointmentId, AppointmentStatus.InProgress);
+        // Optimistic real-time UI update using fresh cloned rows so DataGrid re-renders Status immediately
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (prev is not null)
+            {
+                var prevIdx = TodaysQueue.IndexOf(prev);
+                if (prevIdx >= 0) TodaysQueue[prevIdx] = CloneWithStatus(prev, AppointmentStatus.Completed);
+            }
 
-        await LoadSummaryAsync();
+            if (next is not null)
+            {
+                var nextIdx = TodaysQueue.IndexOf(next);
+                if (nextIdx >= 0) TodaysQueue[nextIdx] = CloneWithStatus(next, AppointmentStatus.InProgress);
+            }
+
+            _currentToken = TodaysQueue.FirstOrDefault(a => a.Status == AppointmentStatus.InProgress);
+            _nextWaitingToken = TodaysQueue
+                .Where(a => a.Status is AppointmentStatus.Scheduled or AppointmentStatus.Confirmed)
+                .OrderBy(a => a.AppointmentTime)
+                .ThenBy(a => a.AppointmentId)
+                .FirstOrDefault();
+            PendingQueueCount = TodaysQueue.Count(a => a.Status is AppointmentStatus.Scheduled or AppointmentStatus.Confirmed or AppointmentStatus.InProgress);
+            OnPropertyChanged(nameof(CurrentTokenNumber));
+            OnPropertyChanged(nameof(CurrentTokenPatient));
+            OnPropertyChanged(nameof(NextWaitingText));
+        });
+
+        try
+        {
+            if (prev is not null)
+                await _appointmentService.UpdateStatusAsync(prev.AppointmentId, AppointmentStatus.Completed);
+
+            if (next is not null)
+                await _appointmentService.UpdateStatusAsync(next.AppointmentId, AppointmentStatus.InProgress);
+        }
+        finally
+        {
+            await LoadSummaryAsync(waitForLock: true);
+        }
     }
 
-    private async Task LoadSummaryAsync()
+    private async Task LoadSummaryAsync(bool waitForLock = false)
     {
-        if (!await _loadLock.WaitAsync(0)) return;
+        if (waitForLock)
+            await _loadLock.WaitAsync();
+        else if (!await _loadLock.WaitAsync(0))
+            return;
         try
         {
             var alertDays = _posStore.GetSettings().ExpiryAlertDaysAhead;
@@ -207,14 +329,32 @@ public class DashboardViewModel : ViewModelBase
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 TodaysQueue.Clear();
-                foreach (var a in today.Where(a => !string.IsNullOrWhiteSpace(a.TokenNumber) && a.Status != AppointmentStatus.Cancelled))
+                foreach (var a in today
+                    .Where(a => !string.IsNullOrWhiteSpace(a.TokenNumber) && a.Status != AppointmentStatus.Cancelled)
+                    .OrderByDescending(a => a.AppointmentTime)
+                    .ThenByDescending(a => a.AppointmentId))
                     TodaysQueue.Add(a);
+
+                BookedAppointments.Clear();
+                foreach (var b in today.Where(a =>
+                    string.IsNullOrWhiteSpace(a.TokenNumber) &&
+                    a.Type != AppointmentType.WalkIn &&
+                    a.Status is AppointmentStatus.Scheduled or AppointmentStatus.Confirmed))
+                {
+                    BookedAppointments.Add(b);
+                }
+                SelectedBookedAppointment = BookedAppointments.FirstOrDefault();
+                OnPropertyChanged(nameof(HasNoBookedAppointments));
 
                 TodaysAppointmentCount = TodaysQueue.Count;
                 PendingQueueCount = TodaysQueue.Count(a => a.Status is AppointmentStatus.Scheduled or AppointmentStatus.Confirmed or AppointmentStatus.InProgress);
 
                 _currentToken = TodaysQueue.FirstOrDefault(a => a.Status == AppointmentStatus.InProgress);
-                _nextWaitingToken = TodaysQueue.FirstOrDefault(a => a.Status is AppointmentStatus.Scheduled or AppointmentStatus.Confirmed);
+                _nextWaitingToken = TodaysQueue
+                    .Where(a => a.Status is AppointmentStatus.Scheduled or AppointmentStatus.Confirmed)
+                    .OrderBy(a => a.AppointmentTime)
+                    .ThenBy(a => a.AppointmentId)
+                    .FirstOrDefault();
                 OnPropertyChanged(nameof(CurrentTokenNumber));
                 OnPropertyChanged(nameof(CurrentTokenPatient));
                 OnPropertyChanged(nameof(NextWaitingText));

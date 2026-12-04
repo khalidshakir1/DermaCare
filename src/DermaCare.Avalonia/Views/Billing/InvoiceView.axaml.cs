@@ -94,4 +94,10 @@ public partial class InvoiceView : UserControl
         var dlg = new SaleHistoryWindow(vm);
         await dlg.ShowDialog(owner);
     }
+
+    private void ItemDiscountBox_OnLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is InvoiceViewModel vm && vm.SelectedLineItem is not null)
+            vm.ApplyItemDiscountCommand.Execute(null);
+    }
 }

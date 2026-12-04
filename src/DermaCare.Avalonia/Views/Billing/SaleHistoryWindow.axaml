@@ -1,20 +1,28 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DermaCare.Avalonia.ViewModels.Billing"
+        xmlns:helpers="using:DermaCare.Avalonia.Helpers"
         xmlns:models="using:DermaCare.Core.Models"
         x:Class="DermaCare.Avalonia.Views.Billing.SaleHistoryWindow"
-        Title="POS Sale History &amp; Returns"
-        Width="980" Height="620"
+        x:DataType="vm:InvoiceViewModel"
+        Title="POS Sale History, Payments &amp; Returns"
+        Width="1080" Height="680"
         WindowStartupLocation="CenterOwner">
 
-    <Grid Margin="16" RowDefinitions="Auto,*,Auto,190,Auto">
+    <Grid Margin="16" RowDefinitions="Auto,*,Auto,175,Auto,Auto">
+        <!-- Search & Bill Actions -->
         <DockPanel Grid.Row="0" Margin="0,0,0,10">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-                <Button Classes="primary" Content="Print / View Slip" Click="PrintBill_OnClick" />
+            <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Classes="primary" Content="View Slip" Click="ViewSlip_OnClick" Margin="0,0,6,0" />
+                <Button Content="Print Bill" Click="PrintBill_OnClick" Margin="0,0,6,0" />
+                <Button Content="Export PDF" Click="ExportPdf_OnClick" Margin="0,0,6,0" />
+                <Button Content="Repeat / Copy Bill" Click="CopyBill_OnClick" Margin="0,0,6,0" />
                 <Button Background="#D32F2F" Foreground="White" Content="Return Bill (Restore Stock)" Click="ReturnBill_OnClick" />
-            </StackPanel>
-            <TextBox x:Name="SearchBox" Width="340" HorizontalAlignment="Left" PlaceholderText="Search by Bill # or Customer Name..." TextChanged="SearchBox_OnTextChanged" />
+            </WrapPanel>
+            <TextBox x:Name="SearchBox" Width="320" HorizontalAlignment="Left" PlaceholderText="Search by Bill # or Customer Name..." TextChanged="SearchBox_OnTextChanged" />
         </DockPanel>
 
+        <!-- Bills List -->
         <DataGrid x:Name="BillsGrid"
                   Grid.Row="1"
                   AutoGenerateColumns="False"
@@ -38,6 +46,7 @@
 
         <TextBlock Grid.Row="2" Text="Selected Bill Items (Medicines / Consultations / Procedures)" FontWeight="SemiBold" Margin="0,12,0,6" />
 
+        <!-- Selected Bill Items -->
         <DataGrid x:Name="BillItemsGrid"
                   Grid.Row="3"
                   AutoGenerateColumns="False"
@@ -53,13 +62,32 @@
             </DataGrid.Columns>
         </DataGrid>
 
-        <DockPanel Grid.Row="4" Margin="0,12,0,0">
+        <!-- Record Payment for Selected Bill -->
+        <Border Grid.Row="4"
+                Margin="0,10,0,0"
+                Padding="12,8"
+                CornerRadius="8"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                BorderThickness="1">
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <TextBlock Text="Record Payment for Selected Bill:" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBox Width="135"
+                         Text="{Binding PaymentAmount, Converter={x:Static helpers:SafeDecimalConverter.Instance}}"
+                         PlaceholderText="Amount (Rs.)" />
+                <Button Content="Full Balance" Command="{Binding FillBalanceCommand}" />
+                <ComboBox Width="150" ItemsSource="{Binding PaymentMethods}" SelectedItem="{Binding PaymentMethod}" />
+                <Button Classes="primary" Content="Record Payment" Click="RecordPayment_OnClick" />
+            </StackPanel>
+        </Border>
+
+        <!-- Footer -->
+        <DockPanel Grid.Row="5" Margin="0,12,0,0">
             <Button DockPanel.Dock="Right" Content="Close" Click="Close_OnClick" />
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,0,16,0">
                 <Image Source="avares://DermaCare.Avalonia/Assets/devstackx-logo.png" Height="24" Stretch="Uniform" />
                 <TextBlock Text="Powered By DevStackX  •  0318-0474733" FontSize="12" FontWeight="SemiBold" Opacity="0.8" VerticalAlignment="Center" />
             </StackPanel>
-            <TextBlock x:Name="StatusLabel" FontWeight="SemiBold" Foreground="#00796B" VerticalAlignment="Center" />
+            <TextBlock x:Name="StatusLabel" FontWeight="SemiBold" Foreground="#00796B" VerticalAlignment="Center" TextWrapping="Wrap" />
         </DockPanel>
     </Grid>
 </Window>

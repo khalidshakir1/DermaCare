@@ -4,6 +4,7 @@ using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using CommunityToolkit.Mvvm.Input;
 using DermaCare.Avalonia.ViewModels.Billing;
 using DermaCare.Core.Models;
 
@@ -22,6 +23,7 @@ public partial class SaleHistoryWindow : Window
     public SaleHistoryWindow(InvoiceViewModel vm)
     {
         _vm = vm;
+        DataContext = vm;
         InitializeComponent();
         LoadBills();
     }
@@ -79,6 +81,15 @@ public partial class SaleHistoryWindow : Window
         }
     }
 
+    private void ViewSlip_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not null && BillsGrid.SelectedItem is Invoice inv)
+        {
+            _vm.SelectedInvoice = inv;
+            _vm.PrintBillCommand.Execute(null);
+        }
+    }
+
     private void PrintBill_OnClick(object? sender, RoutedEventArgs e)
     {
         if (_vm is not null && BillsGrid.SelectedItem is Invoice inv)
@@ -88,11 +99,42 @@ public partial class SaleHistoryWindow : Window
         }
     }
 
+    private async void ExportPdf_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || BillsGrid.SelectedItem is not Invoice inv) return;
+        _vm.SelectedInvoice = inv;
+        await ((IAsyncRelayCommand)_vm.ExportPdfCommand).ExecuteAsync(null);
+        if (!string.IsNullOrWhiteSpace(_vm.StatusMessage))
+            StatusLabel.Text = _vm.StatusMessage;
+    }
+
+    private void CopyBill_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || BillsGrid.SelectedItem is not Invoice inv) return;
+        _vm.SelectedInvoice = inv;
+        _vm.CopyRepeatBillCommand.Execute(null);
+        Close();
+    }
+
+    private async void RecordPayment_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || BillsGrid.SelectedItem is not Invoice inv) return;
+        var targetId = inv.InvoiceId;
+        _vm.SelectedInvoice = inv;
+        await ((IAsyncRelayCommand)_vm.RecordPaymentCommand).ExecuteAsync(null);
+        await _vm.RefreshBillsAsync();
+        LoadBills();
+        var updated = _allBills.FirstOrDefault(b => b.InvoiceId == targetId);
+        if (updated is not null)
+            BillsGrid.SelectedItem = updated;
+        StatusLabel.Text = _vm.StatusMessage ?? "Payment recorded.";
+    }
+
     private async void ReturnBill_OnClick(object? sender, RoutedEventArgs e)
     {
         if (_vm is null || BillsGrid.SelectedItem is not Invoice inv) return;
         _vm.SelectedInvoice = inv;
-        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)_vm.ReturnSelectedBillCommand).ExecuteAsync(null);
+        await ((IAsyncRelayCommand)_vm.ReturnSelectedBillCommand).ExecuteAsync(null);
         await _vm.RefreshBillsAsync();
         LoadBills();
         StatusLabel.Text = _vm.StatusMessage ?? "Bill returned and stock restored.";

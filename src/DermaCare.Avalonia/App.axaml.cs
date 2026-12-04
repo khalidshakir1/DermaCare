@@ -226,6 +226,7 @@ public partial class App : Application
 
         // Navigation, Dialogs & ViewModels
         services.AddSingleton<PharmacyPosStore>();
+        services.AddSingleton<PosDraftState>();
         services.AddSingleton<CloudAutoSyncManager>();
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<IFileDialogService, FileDialogService>();

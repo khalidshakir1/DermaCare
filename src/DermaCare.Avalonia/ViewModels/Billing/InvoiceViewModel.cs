@@ -50,8 +50,10 @@ public class InvoiceViewModel : ViewModelBase
     private readonly ICurrentSession _session;
     private readonly IFileDialogService _fileDialogService;
     private readonly PharmacyPosStore _posStore;
+    private readonly PosDraftState _draftState;
     private readonly DermaDbContext _db;
     private readonly SemaphoreSlim _loadLock = new(1, 1);
+    private bool _isRestoringDraft;
 
     private List<Invoice> _allRecentInvoices = new();
     private List<Medicine> _allMedicines = new();
@@ -109,6 +111,7 @@ public class InvoiceViewModel : ViewModelBase
         ICurrentSession session,
         IFileDialogService fileDialogService,
         PharmacyPosStore posStore,
+        PosDraftState draftState,
         DermaDbContext db)
     {
         _billingService = billingService;
@@ -117,6 +120,7 @@ public class InvoiceViewModel : ViewModelBase
         _session = session;
         _fileDialogService = fileDialogService;
         _posStore = posStore;
+        _draftState = draftState;
         _db = db;
 
         Patients = new ObservableCollection<Patient>();
@@ -192,6 +196,7 @@ public class InvoiceViewModel : ViewModelBase
         _returnSelectedBillCommand = new AsyncRelayCommand(ReturnSelectedBillFullAsync, () => SelectedInvoice is not null);
         RefreshCommand = new AsyncRelayCommand(InitializeAsync);
 
+        RestoreFromDraftState();
         _ = InitializeAsync();
     }
 
@@ -206,6 +211,7 @@ public class InvoiceViewModel : ViewModelBase
 
     public bool IsAdmin => _session.IsAdmin;
     public bool HasHeldBills => HeldBills.Count > 0;
+    public bool HasNoLineItems => LineItems.Count == 0;
 
     public Patient? SelectedPatient
     {
@@ -221,8 +227,16 @@ public class InvoiceViewModel : ViewModelBase
         }
     }
 
-    public string? CustomerName { get => _customerName; set => SetProperty(ref _customerName, value); }
-    public string? CustomerPhone { get => _customerPhone; set => SetProperty(ref _customerPhone, value); }
+    public string? CustomerName
+    {
+        get => _customerName;
+        set { if (SetProperty(ref _customerName, value)) SaveToDraftState(); }
+    }
+    public string? CustomerPhone
+    {
+        get => _customerPhone;
+        set { if (SetProperty(ref _customerPhone, value)) SaveToDraftState(); }
+    }
 
     public string? BillSearch
     {
@@ -322,7 +336,7 @@ public class InvoiceViewModel : ViewModelBase
             if (SetProperty(ref _selectedLineItem, value))
             {
                 _applyItemDiscountCommand.NotifyCanExecuteChanged();
-                if (value is not null)
+                if (value is not null && !_isLoadingLineItem)
                 {
                     _isLoadingLineItem = true;
                     try
@@ -336,12 +350,31 @@ public class InvoiceViewModel : ViewModelBase
                         _isLoadingLineItem = false;
                     }
                 }
-                OnPropertyChanged(nameof(HasSelectedLineItem));
+                if (!_isLoadingLineItem)
+                    OnPropertyChanged(nameof(HasSelectedLineItem));
+                OnPropertyChanged(nameof(SelectedLineItemDiscountInfo));
             }
         }
     }
 
     public bool HasSelectedLineItem => SelectedLineItem is not null;
+
+    public string SelectedLineItemDiscountInfo
+    {
+        get
+        {
+            if (SelectedLineItem is null) return string.Empty;
+            var discText = $"Disc: Rs. {SelectedLineItem.EffectiveDiscount:N0} ({SelectedLineItem.DiscountPercent:N0}%)";
+            var netText = $"Net: Rs. {SelectedLineItem.LineTotal:N0}";
+            if (SelectedLineItem.MedicineId.HasValue &&
+                _itemMeta.TryGetValue(SelectedLineItem.MedicineId.Value, out var meta) &&
+                meta.MaxDiscountPercent < 100m)
+            {
+                return $"{discText}  •  Max Allowed: {meta.MaxDiscountPercent:N0}%  •  {netText}";
+            }
+            return $"{discText}  •  {netText}";
+        }
+    }
     private decimal _itemUnitPrice;
     private bool _isLoadingLineItem;
     public decimal ItemUnitPrice
@@ -500,6 +533,79 @@ public class InvoiceViewModel : ViewModelBase
         OnPropertyChanged(nameof(DraftTotal));
         OnPropertyChanged(nameof(LiveBalanceText));
         OnPropertyChanged(nameof(ProfitMarginText));
+        OnPropertyChanged(nameof(HasNoLineItems));
+        SaveToDraftState();
+    }
+
+    private void SaveToDraftState()
+    {
+        if (_isRestoringDraft) return;
+        _draftState.LineItems.Clear();
+        _draftState.LineItems.AddRange(LineItems);
+        _draftState.HeldBills.Clear();
+        _draftState.HeldBills.AddRange(HeldBills);
+        _draftState.HoldCounter = _holdCounter;
+        _draftState.PreselectedPatientId = _preselectedPatientId;
+        _draftState.CustomerName = _customerName;
+        _draftState.CustomerPhone = _customerPhone;
+        _draftState.Notes = _notes;
+        _draftState.DiscountAmount = _discountAmount;
+        _draftState.DiscountPercent = _discountPercent;
+        _draftState.DiscountReason = _discountReason;
+        _draftState.InitialPaymentAmount = _initialPaymentAmount;
+        _draftState.InitialPaymentMethod = _initialPaymentMethod;
+        _draftState.IsReturnWithoutReceiptMode = _isReturnWithoutReceiptMode;
+        _draftState.ReturnReason = _returnReason;
+    }
+
+    private void RestoreFromDraftState()
+    {
+        _isRestoringDraft = true;
+        try
+        {
+            LineItems.Clear();
+            foreach (var item in _draftState.LineItems)
+                LineItems.Add(item);
+
+            HeldBills.Clear();
+            foreach (var held in _draftState.HeldBills)
+                HeldBills.Add(held);
+
+            _holdCounter = _draftState.HoldCounter;
+            _preselectedPatientId = _draftState.PreselectedPatientId;
+            _customerName = _draftState.CustomerName;
+            _customerPhone = _draftState.CustomerPhone;
+            _notes = _draftState.Notes;
+            _discountAmount = _draftState.DiscountAmount;
+            _discountPercent = _draftState.DiscountPercent;
+            _discountReason = _draftState.DiscountReason;
+            _initialPaymentAmount = _draftState.InitialPaymentAmount;
+            _initialPaymentMethod = _draftState.InitialPaymentMethod;
+            _isReturnWithoutReceiptMode = _draftState.IsReturnWithoutReceiptMode;
+            _returnReason = _draftState.ReturnReason;
+
+            OnPropertyChanged(nameof(CustomerName));
+            OnPropertyChanged(nameof(CustomerPhone));
+            OnPropertyChanged(nameof(Notes));
+            OnPropertyChanged(nameof(DiscountAmount));
+            OnPropertyChanged(nameof(DiscountPercent));
+            OnPropertyChanged(nameof(DiscountReason));
+            OnPropertyChanged(nameof(InitialPaymentAmount));
+            OnPropertyChanged(nameof(InitialPaymentMethod));
+            OnPropertyChanged(nameof(IsReturnWithoutReceiptMode));
+            OnPropertyChanged(nameof(ReturnReason));
+            OnPropertyChanged(nameof(HasHeldBills));
+            OnPropertyChanged(nameof(HasNoLineItems));
+            OnPropertyChanged(nameof(DraftSubtotal));
+            OnPropertyChanged(nameof(DraftTotal));
+            OnPropertyChanged(nameof(LiveBalanceText));
+            OnPropertyChanged(nameof(ProfitMarginText));
+            OnPropertyChanged(nameof(PrimaryCheckoutText));
+        }
+        finally
+        {
+            _isRestoringDraft = false;
+        }
     }
 
     private async Task InitializeAsync()
@@ -951,6 +1057,7 @@ public class InvoiceViewModel : ViewModelBase
         DiscountReason = string.Empty;
         InitialPaymentAmount = 0m;
         StatusMessage = null;
+        _draftState.ClearActiveDraft();
         NotifyTotalsChanged();
     }
 
