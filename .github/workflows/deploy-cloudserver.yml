@@ -90,6 +90,16 @@ jobs:
               echo "Backed up dermacare_cloud.db -> ${BACKUP_DIR}/dermacare_cloud.db.${STAMP}"
             fi
 
+            # Enforce 10-day retention on backups and daily .txt logs
+            DEL_BKP=$(find "${BACKUP_DIR}" -maxdepth 1 -type f -name 'dermacare_cloud.db.*' -mtime +10 -print -delete | wc -l)
+            RET_BKP=$(find "${BACKUP_DIR}" -maxdepth 1 -type f -name 'dermacare_cloud.db.*' | wc -l)
+            echo "Backup retention (10d): deleted=${DEL_BKP}, retained=${RET_BKP}"
+            if [ -d "${APP_DIR}/logs" ]; then
+              DEL_LOG=$(find "${APP_DIR}/logs" -maxdepth 1 -type f \( -name '*.txt' -o -name '*.log' \) -mtime +10 -print -delete | wc -l)
+              RET_LOG=$(find "${APP_DIR}/logs" -maxdepth 1 -type f \( -name '*.txt' -o -name '*.log' \) | wc -l)
+              echo "Log retention (10d): deleted=${DEL_LOG}, retained=${RET_LOG}"
+            fi
+
             sudo /usr/bin/systemctl stop dermacare.service || true
             tar -xzf /tmp/cloudserver-linux-arm64.tar.gz -C "${APP_DIR}"
             chmod +x "${APP_DIR}/DermaCare.CloudServer"

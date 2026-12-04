@@ -1,5 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -137,6 +138,8 @@ public class SettingsViewModel : ViewModelBase
         _toggleServiceActiveCommand = new AsyncRelayCommand(ToggleServiceActiveAsync, () => SelectedService is not null);
         _deleteServiceCommand = new AsyncRelayCommand(DeleteServiceAsync, () => SelectedService is not null);
         BackupCommand = new AsyncRelayCommand(BackupAsync);
+        OpenTodaysLogCommand = new RelayCommand(OpenTodaysLog);
+        OpenLogsFolderCommand = new RelayCommand(OpenLogsFolder);
 
         _ = LoadAsync();
     }
@@ -236,6 +239,9 @@ public class SettingsViewModel : ViewModelBase
     public ICommand ToggleServiceActiveCommand => _toggleServiceActiveCommand;
     public ICommand DeleteServiceCommand => _deleteServiceCommand;
     public ICommand BackupCommand { get; }
+    public ICommand OpenTodaysLogCommand { get; }
+    public ICommand OpenLogsFolderCommand { get; }
+    public string LogsFolderPath => RetentionHelper.GetLogsDirectory();
 
     private async Task LoadAsync()
     {
@@ -414,7 +420,19 @@ public class SettingsViewModel : ViewModelBase
                 Directory.CreateDirectory(BackupFolder);
                 var dest = Path.Combine(BackupFolder, $"dermacare-backup-{DateTime.Now:yyyyMMdd-HHmmss}.db");
                 File.Copy(sqlitePath, dest, overwrite: true);
-                StatusMessage = $"SQLite backup saved: {dest}";
+
+                var (deleted, retained) = RetentionHelper.CleanupOldFiles(
+                    BackupFolder,
+                    RetentionHelper.DefaultRetentionDays,
+                    f => f.Name.StartsWith("dermacare-backup-", StringComparison.OrdinalIgnoreCase) &&
+                         f.Extension.Equals(".db", StringComparison.OrdinalIgnoreCase),
+                    excludeFullPath: sqlitePath);
+
+                Serilog.Log.Information(
+                    "[Backup] Saved {Dest}; 10-day retention cleanup: deleted={Deleted}, retained={Retained}",
+                    dest, deleted, retained);
+
+                StatusMessage = $"SQLite backup saved: {dest} (10d retention: {retained} kept, {deleted} old removed)";
                 return;
             }
 
@@ -423,7 +441,40 @@ public class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
+            Serilog.Log.Error(ex, "[Backup] Database backup failed.");
             StatusMessage = $"Backup failed: {ex.Message}";
+        }
+    }
+
+    private void OpenTodaysLog()
+    {
+        try
+        {
+            Serilog.Log.Information("[Diagnostics] Opening today's diagnostic log file.");
+            var logPath = RetentionHelper.GetTodaysLogPath();
+            if (!File.Exists(logPath))
+                File.WriteAllText(logPath, string.Empty);
+
+            Process.Start(new ProcessStartInfo(logPath) { UseShellExecute = true });
+            StatusMessage = $"Opened today's log: {logPath}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not open log file: {ex.Message} (Path: {RetentionHelper.GetTodaysLogPath()})";
+        }
+    }
+
+    private void OpenLogsFolder()
+    {
+        try
+        {
+            var dir = RetentionHelper.GetLogsDirectory();
+            Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
+            StatusMessage = $"Opened logs folder: {dir}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not open logs folder: {ex.Message}";
         }
     }
 

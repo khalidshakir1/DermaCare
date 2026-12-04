@@ -1,8 +1,12 @@
 using System.Text.Json;
 using DermaCare.CloudServer.Data;
+using DermaCare.CloudServer.Logging;
+using DermaCare.CloudServer.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.AddProvider(new DailyFileLoggerProvider(Path.Combine(AppContext.BaseDirectory, "logs")));
 builder.Services.AddSingleton<CloudDb>();
+builder.Services.AddHostedService<RetentionBackgroundService>();
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
@@ -134,14 +138,14 @@ app.MapPost("/api/sync/reports", async (HttpRequest req, CloudDb db) =>
     var session = db.ValidateSession(token);
     if (session is null || session.Value.ClinicId is null)
     {
-        Console.WriteLine($"[Sync] Rejected 401: missing/expired session token.");
+        app.Logger.LogWarning("[Sync] Rejected 401: missing/expired session token.");
         return Results.Json(new { error = "Invalid or expired cloud session. Please reconnect." }, statusCode: 401);
     }
 
     var clinic = db.GetClinicById(session.Value.ClinicId.Value);
     if (clinic is null || clinic.IsPaused)
     {
-        Console.WriteLine($"[Sync] Rejected 403: clinic {session.Value.ClinicId} missing or paused.");
+        app.Logger.LogWarning("[Sync] Rejected 403: clinic {ClinicId} missing or paused.", session.Value.ClinicId);
         return Results.Json(new { error = "License is paused." }, statusCode: 403);
     }
 
@@ -156,12 +160,13 @@ app.MapPost("/api/sync/reports", async (HttpRequest req, CloudDb db) =>
     }
     catch (JsonException ex)
     {
-        Console.WriteLine($"[Sync] Rejected 400 for clinic {clinic.ClinicId}: invalid JSON ({ex.Message})");
+        app.Logger.LogWarning(ex, "[Sync] Rejected 400 for clinic {ClinicId}: invalid JSON", clinic.ClinicId);
         return Results.BadRequest(new { error = "Invalid JSON payload." });
     }
 
     var syncedAtUtc = db.SaveSnapshot(clinic.ClinicId, json);
-    Console.WriteLine($"[Sync] Saved snapshot for clinic {clinic.ClinicId} ({clinic.ClinicName}), {json.Length} bytes at {syncedAtUtc:O}");
+    app.Logger.LogInformation("[Sync] Saved snapshot for clinic {ClinicId} ({ClinicName}), {Bytes} bytes at {SyncedAtUtc:O}",
+        clinic.ClinicId, clinic.ClinicName, json.Length, syncedAtUtc);
     return Results.Ok(new { syncedAtUtc, clinicId = clinic.ClinicId });
 });
 

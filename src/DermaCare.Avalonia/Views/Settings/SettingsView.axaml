@@ -179,10 +179,20 @@
                 </StackPanel>
             </TabItem>
 
-            <TabItem Header="Database Backup">
-                <StackPanel Margin="16" MaxWidth="520" Spacing="12">
+            <TabItem Header="Database Backup &amp; Logs">
+                <StackPanel Margin="16" MaxWidth="560" Spacing="12">
+                    <TextBlock Text="Database Backup (10-Day Automatic Retention)" FontWeight="SemiBold" FontSize="14" />
                     <TextBox Text="{Binding BackupFolder}" PlaceholderText="Backup Destination Folder" />
                     <Button Content="Run Database Backup Now" Command="{Binding BackupCommand}" HorizontalAlignment="Left" />
+
+                    <Border Height="1" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" Margin="0,6" />
+
+                    <TextBlock Text="Daily Diagnostic Logs (.txt • 10-Day Retention)" FontWeight="SemiBold" FontSize="14" />
+                    <TextBox Text="{Binding LogsFolderPath, Mode=OneWay}" IsReadOnly="True" />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Classes="primary" Content="Open Today's Log (.txt)" Command="{Binding OpenTodaysLogCommand}" />
+                        <Button Content="Open Logs Folder" Command="{Binding OpenLogsFolderCommand}" />
+                    </StackPanel>
                 </StackPanel>
             </TabItem>
         </TabControl>

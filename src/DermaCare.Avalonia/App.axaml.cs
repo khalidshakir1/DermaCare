@@ -27,6 +27,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PdfSharp.Fonts;
 using Serilog;
+using Serilog.Core;
+using Serilog.Events;
 
 namespace DermaCare.Avalonia;
 
@@ -95,16 +97,43 @@ public partial class App : Application
         CultureInfo.DefaultThreadCurrentUICulture = pkCulture;
     }
 
+    private sealed class ThreadIdEnricher : ILogEventEnricher
+    {
+        public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory) =>
+            logEvent.AddPropertyIfAbsent(propertyFactory.CreateProperty("ThreadId", Environment.CurrentManagedThreadId));
+    }
+
     private static void ConfigureLogging()
     {
-        var logPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "DermaCare", "logs", "dermacare-.log");
+        var logsDir = RetentionHelper.GetLogsDirectory();
+        var logPath = Path.Combine(logsDir, "dermacare-.txt");
 
         Log.Logger = new LoggerConfiguration()
             .MinimumLevel.Information()
-            .WriteTo.File(logPath, rollingInterval: RollingInterval.Day)
+            .Enrich.With(new ThreadIdEnricher())
+            .WriteTo.File(
+                logPath,
+                rollingInterval: RollingInterval.Day,
+                retainedFileCountLimit: RetentionHelper.DefaultRetentionDays,
+                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] [T{ThreadId}] {Message:lj}{NewLine}{Exception}")
             .CreateLogger();
+
+        var (logsDeleted, logsRetained) = RetentionHelper.CleanupOldFiles(
+            logsDir,
+            RetentionHelper.DefaultRetentionDays,
+            f => f.Extension.Equals(".txt", StringComparison.OrdinalIgnoreCase) ||
+                 f.Extension.Equals(".log", StringComparison.OrdinalIgnoreCase));
+
+        var (bkpDeleted, bkpRetained) = RetentionHelper.CleanupOldFiles(
+            RetentionHelper.GetBackupsDirectory(),
+            RetentionHelper.DefaultRetentionDays,
+            f => f.Name.StartsWith("dermacare-backup-", StringComparison.OrdinalIgnoreCase) &&
+                 f.Extension.Equals(".db", StringComparison.OrdinalIgnoreCase),
+            excludeFullPath: DatabaseInitializer.GetSqliteDatabasePath());
+
+        Log.Information(
+            "[Retention] Startup cleanup (10-day policy): Logs deleted={LogsDeleted}, retained={LogsRetained}; Backups deleted={BackupsDeleted}, retained={BackupsRetained}",
+            logsDeleted, logsRetained, bkpDeleted, bkpRetained);
 
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
