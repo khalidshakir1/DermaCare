@@ -1,7 +1,7 @@
 ; DermaCare Clinic Management System - Inno Setup Script
 [Setup]
 AppName=DermaCare Clinic Management
-AppVersion=1.0.0
+AppVersion=1.1.0
 AppPublisher=DermaCare
 DefaultDirName={autopf}\DermaCare
 DefaultGroupName=DermaCare Clinic
