@@ -44,6 +44,51 @@
       <div id="lerr" style="color:#d32f2f;font-size:13px;margin-top:8px;"></div>
     </div>
 
+    <div id="renewModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:100;align-items:center;justify-content:center;padding:16px;">
+      <div class="card" style="max-width:480px;width:100%;margin:0;box-shadow:0 12px 32px rgba(0,0,0,.22);">
+        <h3 style="margin-top:0;margin-bottom:4px;" id="rmTitle">Issue / Renew License</h3>
+        <div id="rmSub" style="font-size:12px;color:#64748b;margin-bottom:14px;"></div>
+        <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <label>Mode / Version</label>
+            <select id="rmMode">
+              <option value="0">Online + Cloud + Mobile</option>
+              <option value="2">Offline Desktop Only</option>
+            </select>
+          </div>
+          <div>
+            <label>License Duration</label>
+            <select id="rmDur">
+              <option value="1">1 Month</option>
+              <option value="3">3 Months</option>
+              <option value="6">6 Months</option>
+              <option value="12" selected>1 Year</option>
+              <option value="0">Lifetime</option>
+            </select>
+          </div>
+          <div style="grid-column:1 / -1;">
+            <label>Receptionist Seats</label>
+            <select id="rmSeats">
+              <option value="1">1 Receptionist</option>
+              <option value="2">2 Receptionists</option>
+              <option value="3">3 Receptionists</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin:12px 0;display:flex;gap:14px;flex-wrap:wrap;font-size:13px;">
+          <label><input type="checkbox" id="rmPos" style="width:auto" /> POS &amp; Billing</label>
+          <label><input type="checkbox" id="rmInv" style="width:auto" /> Inventory &amp; Stock</label>
+          <label><input type="checkbox" id="rmApp" style="width:auto" /> Appointments &amp; Tokens</label>
+          <label><input type="checkbox" id="rmRep" style="width:auto" /> Reports</label>
+        </div>
+        <div id="rmErr" style="color:#d32f2f;font-size:12px;margin-bottom:8px;"></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button style="background:#e2e8f0;color:#0f172a;" onclick="closeRenewModal()">Cancel</button>
+          <button onclick="submitRenewModal()">Generate &amp; Issue License</button>
+        </div>
+      </div>
+    </div>
+
     <div id="dash" style="display:none;">
       <div class="card">
         <h3 style="margin-top:0;">Create Client Clinic &amp; Generate License</h3>
@@ -139,7 +184,7 @@
           <td><span class="badge ${c.isPaused ? 'paused' : 'active'}">${c.isPaused ? 'PAUSED' : 'ACTIVE'}</span></td>
           <td>${c.lastSyncUtc ? new Date(c.lastSyncUtc).toLocaleString() : 'Never'}</td>
           <td style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button onclick="issueLicenseForClinic(${c.clinicId}, ${c.maxReceptionists}, ${c.enablePos}, ${c.enableInventory}, ${c.enableAppointments}, ${c.enableReports})">${c.isTrial ? 'Issue License' : 'Renew'}</button>
+            <button onclick="openRenewModal(${c.clinicId}, '${(c.clinicName || '').replace(/'/g, "\\'")}', '${(c.ownerUsername || '').replace(/'/g, "\\'")}', ${c.isOfflineOnly ? 2 : 0}, ${c.durationMonths || 12}, ${c.maxReceptionists}, ${c.enablePos}, ${c.enableInventory}, ${c.enableAppointments}, ${c.enableReports}, ${c.isTrial})">${c.isTrial ? 'Issue License' : 'Renew'}</button>
             <button class="${c.isPaused ? 'ok' : 'warn'}" onclick="togglePause(${c.clinicId})">${c.isPaused ? 'Resume' : 'Pause'}</button>
           </td>
         </tr>`;
@@ -181,25 +226,48 @@
       loadClinics();
     }
 
-    async function issueLicenseForClinic(id, seats, pos, inv, appt, rep) {
-      const durStr = prompt('Enter License Duration in months (1, 3, 6, 12 for 1 Year, or 0 for Lifetime):', '12');
-      if (durStr === null) return;
-      const durationMonths = parseInt(durStr);
-      if (isNaN(durationMonths) || durationMonths < 0) { alert('Invalid duration.'); return; }
-      const offlineConfirm = confirm('Click OK for Online + Cloud + Mobile, or Cancel for Offline Desktop Only.');
-      const r = await fetch(`/api/admin/clinics/${id}/update-license`, {
+    let renewClinicId = 0;
+
+    function openRenewModal(id, clinicName, username, modeVal, durMonths, seats, pos, inv, appt, rep, isTrial) {
+      renewClinicId = id;
+      rmTitle.textContent = isTrial ? 'Issue Paid License' : 'Renew Clinic License';
+      rmSub.textContent = `${clinicName}  •  Username: ${username}`;
+      rmMode.value = String(modeVal === 2 ? 2 : 0);
+      rmDur.value = [0, 1, 3, 6, 12].includes(durMonths) ? String(durMonths) : '12';
+      rmSeats.value = String(Math.min(3, Math.max(1, seats || 1)));
+      rmPos.checked = !!pos;
+      rmInv.checked = !!inv;
+      rmApp.checked = !!appt;
+      rmRep.checked = !!rep;
+      rmErr.textContent = '';
+      renewModal.style.display = 'flex';
+    }
+
+    function closeRenewModal() {
+      renewModal.style.display = 'none';
+      renewClinicId = 0;
+    }
+
+    async function submitRenewModal() {
+      if (!renewClinicId) return;
+      rmErr.textContent = '';
+      const r = await fetch(`/api/admin/clinics/${renewClinicId}/update-license`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({
-          maxReceptionists: seats,
+          maxReceptionists: parseInt(rmSeats.value),
           isTrial: false,
-          enablePos: pos, enableInventory: inv, enableAppointments: appt, enableReports: rep,
-          isOfflineOnly: !offlineConfirm,
-          durationMonths
+          enablePos: rmPos.checked,
+          enableInventory: rmInv.checked,
+          enableAppointments: rmApp.checked,
+          enableReports: rmRep.checked,
+          isOfflineOnly: rmMode.value === '2',
+          durationMonths: parseInt(rmDur.value)
         })
       });
-      if (!r.ok) { alert('Could not issue license.'); return; }
+      if (!r.ok) { rmErr.textContent = 'Could not issue license.'; return; }
       const updated = await r.json();
+      closeRenewModal();
       cerr.textContent = `License Issued for ${updated.clinicName} (${updated.ownerUsername}): ${updated.licenseKey}`;
       loadClinics();
     }
