@@ -37,6 +37,12 @@ public class ItemMetadata
 {
     public int MedicineId { get; set; }
     public int PackSize { get; set; } = 1;
+    public int StripsPerBox { get; set; } = 1;
+    public int UnitsPerStrip { get; set; } = 1;
+    public string BaseUnit { get; set; } = "Unit";
+    public string SubCategory { get; set; } = string.Empty;
+    public string DefaultSupplier { get; set; } = string.Empty;
+    public decimal TaxPercent { get; set; }
     public decimal WholesalePrice { get; set; }
     public decimal AverageCost { get; set; }
     public decimal MaxDiscountPercent { get; set; } = 100m;
@@ -44,6 +50,82 @@ public class ItemMetadata
     public string RackLocation { get; set; } = string.Empty;
     public string TaxCode { get; set; } = string.Empty;
 }
+
+public record StockLedgerEntry(
+    int LedgerId,
+    int MedicineId,
+    string MedicineName,
+    int? BatchId,
+    string BatchNumber,
+    DateTime EntryDate,
+    string RefNumber,
+    string EntryType,
+    int QtyIn,
+    int QtyOut,
+    int RunningBalance,
+    decimal UnitCost,
+    string Notes);
+
+public record SupplierLedgerEntry(
+    int SupplierLedgerId,
+    string SupplierName,
+    DateTime EntryDate,
+    string RefNumber,
+    string EntryType,
+    decimal Debit,
+    decimal Credit,
+    decimal RunningBalance,
+    string Notes);
+
+public record SupplierPayableSummary(
+    string SupplierName,
+    decimal TotalPurchases,
+    decimal TotalPaid,
+    decimal TotalReturns,
+    decimal RemainingPayable);
+
+public record ProcedureRecipeItem(
+    int RecipeId,
+    int ServiceId,
+    string ServiceName,
+    int MedicineId,
+    string MedicineName,
+    int QuantityPerProcedure);
+
+public record StockValuationRow(
+    int MedicineId,
+    string Name,
+    string Category,
+    string SubCategory,
+    string PackDisplay,
+    int CurrentStock,
+    decimal CostPrice,
+    decimal RetailPrice,
+    decimal CostValue,
+    decimal RetailValue,
+    decimal PotentialProfit,
+    bool IsLowStock,
+    DateTime? NearestExpiry,
+    string ExpiryBucket);
+
+public record ProfitMarginRow(
+    string Name,
+    string Category,
+    string ItemKind,
+    int UnitsSold,
+    decimal Revenue,
+    decimal Cogs,
+    decimal NetProfit,
+    decimal MarginPercent);
+
+public record StockMovementVelocityRow(
+    int MedicineId,
+    string Name,
+    string Category,
+    int CurrentStock,
+    int UnitsSold,
+    DateTime? LastMovementDate,
+    string Status);
 
 public class AppPosSettings
 {
@@ -333,16 +415,67 @@ public class PharmacyPosStore
                 ImportedCount INTEGER NOT NULL DEFAULT 0,
                 SeedSource TEXT NOT NULL DEFAULT ''
             );
+
+            CREATE TABLE IF NOT EXISTS StockLedger (
+                LedgerId INTEGER PRIMARY KEY AUTOINCREMENT,
+                MedicineId INTEGER NOT NULL,
+                MedicineName TEXT NOT NULL DEFAULT '',
+                BatchId INTEGER NULL,
+                BatchNumber TEXT NOT NULL DEFAULT '',
+                EntryDateUtc TEXT NOT NULL,
+                RefNumber TEXT NOT NULL DEFAULT '',
+                EntryType TEXT NOT NULL,
+                QtyIn INTEGER NOT NULL DEFAULT 0,
+                QtyOut INTEGER NOT NULL DEFAULT 0,
+                RunningBalance INTEGER NOT NULL DEFAULT 0,
+                UnitCost REAL NOT NULL DEFAULT 0,
+                Notes TEXT NOT NULL DEFAULT '',
+                UserId INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS SupplierLedger (
+                SupplierLedgerId INTEGER PRIMARY KEY AUTOINCREMENT,
+                SupplierName TEXT NOT NULL,
+                EntryDateUtc TEXT NOT NULL,
+                RefNumber TEXT NOT NULL DEFAULT '',
+                EntryType TEXT NOT NULL,
+                Debit REAL NOT NULL DEFAULT 0,
+                Credit REAL NOT NULL DEFAULT 0,
+                RunningBalance REAL NOT NULL DEFAULT 0,
+                Notes TEXT NOT NULL DEFAULT '',
+                UserId INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS ProcedureRecipes (
+                RecipeId INTEGER PRIMARY KEY AUTOINCREMENT,
+                ServiceId INTEGER NOT NULL,
+                ServiceName TEXT NOT NULL,
+                MedicineId INTEGER NOT NULL,
+                MedicineName TEXT NOT NULL,
+                QuantityPerProcedure INTEGER NOT NULL DEFAULT 1
+            );
             """;
         cmd.ExecuteNonQuery();
 
-        try
+        foreach (var alterSql in new[]
         {
-            using var alterSeed = conn.CreateCommand();
-            alterSeed.CommandText = "ALTER TABLE CatalogSeedState ADD COLUMN SeedSource TEXT NOT NULL DEFAULT ''";
-            alterSeed.ExecuteNonQuery();
+            "ALTER TABLE CatalogSeedState ADD COLUMN SeedSource TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE ItemExtensions ADD COLUMN SubCategory TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE ItemExtensions ADD COLUMN DefaultSupplier TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE ItemExtensions ADD COLUMN StripsPerBox INTEGER NOT NULL DEFAULT 1",
+            "ALTER TABLE ItemExtensions ADD COLUMN UnitsPerStrip INTEGER NOT NULL DEFAULT 1",
+            "ALTER TABLE ItemExtensions ADD COLUMN BaseUnit TEXT NOT NULL DEFAULT 'Unit'",
+            "ALTER TABLE ItemExtensions ADD COLUMN TaxPercent REAL NOT NULL DEFAULT 0"
+        })
+        {
+            try
+            {
+                using var alterCmd = conn.CreateCommand();
+                alterCmd.CommandText = alterSql;
+                alterCmd.ExecuteNonQuery();
+            }
+            catch { /* Column already exists */ }
         }
-        catch { /* Column already exists */ }
     }
 
     public Dictionary<int, ItemMetadata> GetAllItemMetadata()
@@ -351,7 +484,11 @@ public class PharmacyPosStore
         using var conn = new SqliteConnection(_connectionString);
         conn.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT MedicineId, PackSize, WholesalePrice, AverageCost, MaxDiscountPercent, ReorderLevel, RackLocation, TaxCode FROM ItemExtensions";
+        cmd.CommandText = """
+            SELECT MedicineId, PackSize, WholesalePrice, AverageCost, MaxDiscountPercent, ReorderLevel, RackLocation, TaxCode,
+                   SubCategory, DefaultSupplier, StripsPerBox, UnitsPerStrip, BaseUnit, TaxPercent
+            FROM ItemExtensions
+            """;
         using var r = cmd.ExecuteReader();
         while (r.Read())
         {
@@ -364,7 +501,13 @@ public class PharmacyPosStore
                 MaxDiscountPercent = Convert.ToDecimal(r.GetDouble(4)),
                 ReorderLevel = r.GetInt32(5),
                 RackLocation = r.GetString(6),
-                TaxCode = r.GetString(7)
+                TaxCode = r.GetString(7),
+                SubCategory = r.IsDBNull(8) ? string.Empty : r.GetString(8),
+                DefaultSupplier = r.IsDBNull(9) ? string.Empty : r.GetString(9),
+                StripsPerBox = r.IsDBNull(10) ? 1 : Math.Max(1, r.GetInt32(10)),
+                UnitsPerStrip = r.IsDBNull(11) ? 1 : Math.Max(1, r.GetInt32(11)),
+                BaseUnit = r.IsDBNull(12) ? "Unit" : r.GetString(12),
+                TaxPercent = r.IsDBNull(13) ? 0m : Convert.ToDecimal(r.GetDouble(13))
             };
             map[meta.MedicineId] = meta;
         }
@@ -385,8 +528,9 @@ public class PharmacyPosStore
         conn.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO ItemExtensions (MedicineId, PackSize, WholesalePrice, AverageCost, MaxDiscountPercent, ReorderLevel, RackLocation, TaxCode)
-            VALUES ($id, $pack, $ws, $avg, $maxd, $reord, $rack, $tax)
+            INSERT INTO ItemExtensions (MedicineId, PackSize, WholesalePrice, AverageCost, MaxDiscountPercent, ReorderLevel, RackLocation, TaxCode,
+                                        SubCategory, DefaultSupplier, StripsPerBox, UnitsPerStrip, BaseUnit, TaxPercent)
+            VALUES ($id, $pack, $ws, $avg, $maxd, $reord, $rack, $tax, $sub, $sup, $spb, $ups, $bu, $txp)
             ON CONFLICT(MedicineId) DO UPDATE SET
                 PackSize = excluded.PackSize,
                 WholesalePrice = excluded.WholesalePrice,
@@ -394,7 +538,13 @@ public class PharmacyPosStore
                 MaxDiscountPercent = excluded.MaxDiscountPercent,
                 ReorderLevel = excluded.ReorderLevel,
                 RackLocation = excluded.RackLocation,
-                TaxCode = excluded.TaxCode;
+                TaxCode = excluded.TaxCode,
+                SubCategory = excluded.SubCategory,
+                DefaultSupplier = excluded.DefaultSupplier,
+                StripsPerBox = excluded.StripsPerBox,
+                UnitsPerStrip = excluded.UnitsPerStrip,
+                BaseUnit = excluded.BaseUnit,
+                TaxPercent = excluded.TaxPercent;
             """;
         cmd.Parameters.AddWithValue("$id", meta.MedicineId);
         cmd.Parameters.AddWithValue("$pack", Math.Max(1, meta.PackSize));
@@ -404,6 +554,12 @@ public class PharmacyPosStore
         cmd.Parameters.AddWithValue("$reord", Math.Max(0, meta.ReorderLevel));
         cmd.Parameters.AddWithValue("$rack", meta.RackLocation ?? string.Empty);
         cmd.Parameters.AddWithValue("$tax", meta.TaxCode ?? string.Empty);
+        cmd.Parameters.AddWithValue("$sub", meta.SubCategory ?? string.Empty);
+        cmd.Parameters.AddWithValue("$sup", meta.DefaultSupplier ?? string.Empty);
+        cmd.Parameters.AddWithValue("$spb", Math.Max(1, meta.StripsPerBox));
+        cmd.Parameters.AddWithValue("$ups", Math.Max(1, meta.UnitsPerStrip));
+        cmd.Parameters.AddWithValue("$bu", string.IsNullOrWhiteSpace(meta.BaseUnit) ? "Unit" : meta.BaseUnit.Trim());
+        cmd.Parameters.AddWithValue("$txp", (double)Math.Max(0m, meta.TaxPercent));
         cmd.ExecuteNonQuery();
     }
 
@@ -624,6 +780,28 @@ public class PharmacyPosStore
             itemCmd.Parameters.AddWithValue("$bno", line.BatchNumber ?? string.Empty);
             itemCmd.Parameters.AddWithValue("$exp", line.ExpiryDate.ToString("O"));
             itemCmd.ExecuteNonQuery();
+
+            var looseQty = line.TotalLooseUnits;
+            if (looseQty > 0)
+            {
+                var unitTradeCost = line.PackSize > 1 ? line.TradePrice / line.PackSize : line.TradePrice;
+                var medStock = GetMedicineCurrentStock(conn, tx, line.MedicineId);
+                AppendStockLedger(conn, tx, line.MedicineId, line.MedicineName, null, line.BatchNumber ?? string.Empty,
+                    record.GrnNumber, "Purchase", looseQty, 0, medStock, Math.Round(unitTradeCost, 2),
+                    $"GRN {record.InvoiceNumber} ({record.SupplierName.Trim()})", userId);
+            }
+        }
+
+        // Post Purchase (Credit = Bill) and Payment (Debit = Paid) to SupplierLedger atomically
+        if (record.TotalAmount > 0m)
+        {
+            AppendSupplierLedger(conn, tx, record.SupplierName.Trim(), record.GrnNumber, "Purchase",
+                0m, record.TotalAmount, $"Invoice #{record.InvoiceNumber} ({record.PurchaseType})", userId);
+        }
+        if (record.PaidAmount > 0m)
+        {
+            AppendSupplierLedger(conn, tx, record.SupplierName.Trim(), record.GrnNumber, "Payment",
+                record.PaidAmount, 0m, $"Paid on Invoice #{record.InvoiceNumber}", userId);
         }
 
         tx.Commit();
@@ -885,6 +1063,15 @@ public class PharmacyPosStore
             icmd.Parameters.AddWithValue("$qty", l.ReturnQuantity);
             icmd.Parameters.AddWithValue("$price", (double)l.UnitPrice);
             icmd.ExecuteNonQuery();
+
+            if (l.MedicineId > 0)
+            {
+                var bal = GetMedicineCurrentStock(conn, tx, l.MedicineId);
+                AppendStockLedger(conn, tx, l.MedicineId, l.Description, null, string.Empty,
+                    returnNo, "PatientReturn", l.ReturnQuantity, 0, bal, l.UnitPrice,
+                    isReceiptless ? $"Receipt-less Return: {reason}".Trim() : $"Sale Return ({originalBillNumber}): {reason}".Trim(),
+                    userId);
+            }
         }
 
         tx.Commit();
@@ -1403,5 +1590,414 @@ public class PharmacyPosStore
 
             return new MedicineImportResult(rows.Count + preParseInvalidCount, imported, updated, skipped, invalid, errors);
         });
+    }
+
+    // ==================== ATOMIC STOCK & SUPPLIER LEDGERS + PROCEDURE RECIPES ====================
+
+    private static int GetMedicineCurrentStock(SqliteConnection conn, SqliteTransaction tx, int medicineId)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT CurrentStock FROM Medicines WHERE MedicineId = $id";
+        cmd.Parameters.AddWithValue("$id", medicineId);
+        var val = cmd.ExecuteScalar();
+        return val is null || val == DBNull.Value ? 0 : Convert.ToInt32(val);
+    }
+
+    private static void AppendStockLedger(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        int medicineId,
+        string medicineName,
+        int? batchId,
+        string batchNumber,
+        string refNumber,
+        string entryType,
+        int qtyIn,
+        int qtyOut,
+        int runningBalance,
+        decimal unitCost,
+        string notes,
+        int userId)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO StockLedger (MedicineId, MedicineName, BatchId, BatchNumber, EntryDateUtc, RefNumber, EntryType, QtyIn, QtyOut, RunningBalance, UnitCost, Notes, UserId)
+            VALUES ($mid, $mname, $bid, $bno, $dt, $ref, $type, $in, $out, $bal, $cost, $notes, $uid);
+            """;
+        cmd.Parameters.AddWithValue("$mid", medicineId);
+        cmd.Parameters.AddWithValue("$mname", medicineName ?? string.Empty);
+        cmd.Parameters.AddWithValue("$bid", (object?)batchId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$bno", batchNumber ?? string.Empty);
+        cmd.Parameters.AddWithValue("$dt", DateTime.UtcNow.ToString("O"));
+        cmd.Parameters.AddWithValue("$ref", refNumber ?? string.Empty);
+        cmd.Parameters.AddWithValue("$type", entryType);
+        cmd.Parameters.AddWithValue("$in", Math.Max(0, qtyIn));
+        cmd.Parameters.AddWithValue("$out", Math.Max(0, qtyOut));
+        cmd.Parameters.AddWithValue("$bal", runningBalance);
+        cmd.Parameters.AddWithValue("$cost", (double)unitCost);
+        cmd.Parameters.AddWithValue("$notes", notes ?? string.Empty);
+        cmd.Parameters.AddWithValue("$uid", userId);
+        cmd.ExecuteNonQuery();
+    }
+
+    private static decimal GetLatestSupplierBalance(SqliteConnection conn, SqliteTransaction tx, string supplierName)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT RunningBalance FROM SupplierLedger WHERE LOWER(SupplierName) = LOWER($sup) ORDER BY SupplierLedgerId DESC LIMIT 1";
+        cmd.Parameters.AddWithValue("$sup", supplierName.Trim());
+        var val = cmd.ExecuteScalar();
+        return val is null || val == DBNull.Value ? 0m : Convert.ToDecimal(val);
+    }
+
+    private static void AppendSupplierLedger(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        string supplierName,
+        string refNumber,
+        string entryType,
+        decimal debit,
+        decimal credit,
+        string notes,
+        int userId)
+    {
+        if (string.IsNullOrWhiteSpace(supplierName)) return;
+        var sup = supplierName.Trim();
+        var prevBal = GetLatestSupplierBalance(conn, tx, sup);
+        var nextBal = prevBal + credit - debit;
+
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO SupplierLedger (SupplierName, EntryDateUtc, RefNumber, EntryType, Debit, Credit, RunningBalance, Notes, UserId)
+            VALUES ($sup, $dt, $ref, $type, $dr, $cr, $bal, $notes, $uid);
+            """;
+        cmd.Parameters.AddWithValue("$sup", sup);
+        cmd.Parameters.AddWithValue("$dt", DateTime.UtcNow.ToString("O"));
+        cmd.Parameters.AddWithValue("$ref", refNumber ?? string.Empty);
+        cmd.Parameters.AddWithValue("$type", entryType);
+        cmd.Parameters.AddWithValue("$dr", (double)debit);
+        cmd.Parameters.AddWithValue("$cr", (double)credit);
+        cmd.Parameters.AddWithValue("$bal", (double)nextBal);
+        cmd.Parameters.AddWithValue("$notes", notes ?? string.Empty);
+        cmd.Parameters.AddWithValue("$uid", userId);
+        cmd.ExecuteNonQuery();
+    }
+
+    public async Task<ServiceResult<MedicineBatch>> RecordOpeningStockAsync(
+        IInventoryService inventoryService,
+        int medicineId,
+        string batchNumber,
+        DateTime expiryDate,
+        int quantityBaseUnits,
+        decimal unitCost,
+        decimal unitSalePrice,
+        string supplier,
+        string notes,
+        int userId)
+    {
+        var res = await inventoryService.AddStockPurchaseAsync(
+            medicineId, batchNumber, expiryDate, quantityBaseUnits, unitCost, unitSalePrice,
+            supplier, string.IsNullOrWhiteSpace(notes) ? "Opening Stock" : notes, userId);
+
+        if (!res.Success || res.Data is null) return res;
+
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+        var refNo = $"OPEN-{DateTime.Now:yyyyMMddHHmmss}";
+        var curStock = GetMedicineCurrentStock(conn, tx, medicineId);
+        var medName = res.Data.Medicine?.Name ?? $"Medicine #{medicineId}";
+        AppendStockLedger(conn, tx, medicineId, medName, res.Data.BatchId, batchNumber, refNo, "Opening",
+            quantityBaseUnits, 0, curStock, unitCost,
+            string.IsNullOrWhiteSpace(notes) ? "Opening Stock Entry" : notes, userId);
+        tx.Commit();
+        return res;
+    }
+
+    public async Task<ServiceResult<Medicine>> RecordControlledAdjustmentOrReturnAsync(
+        IInventoryService inventoryService,
+        int medicineId,
+        StockTransactionType type,
+        int quantity,
+        string supplierName,
+        string notes,
+        int userId)
+    {
+        if (string.IsNullOrWhiteSpace(notes))
+            return new ServiceResult<Medicine>(false, ErrorMessage: "A reason / note is mandatory for stock adjustments and returns.");
+
+        var res = await inventoryService.AdjustOrDispenseAsync(medicineId, type, quantity, notes, userId);
+        if (!res.Success || res.Data is null) return res;
+
+        var med = res.Data;
+        var unitCost = GetItemMetadata(medicineId, med.PurchasePrice).AverageCost;
+        if (unitCost <= 0m) unitCost = med.PurchasePrice;
+
+        var entryType = type switch
+        {
+            StockTransactionType.Returned => "SupplierReturn",
+            StockTransactionType.Expired => "Expired",
+            StockTransactionType.Dispensed => "Dispensed",
+            _ => "Adjustment"
+        };
+        var refNo = $"{entryType.ToUpperInvariant()[..Math.Min(4, entryType.Length)]}-{DateTime.Now:yyyyMMddHHmmss}";
+
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+        AppendStockLedger(conn, tx, medicineId, med.Name, null, string.Empty, refNo, entryType,
+            0, quantity, med.CurrentStock, unitCost, notes.Trim(), userId);
+
+        if (type == StockTransactionType.Returned)
+        {
+            var sup = string.IsNullOrWhiteSpace(supplierName) ? (med.Company ?? "Unspecified") : supplierName.Trim();
+            var returnVal = Math.Round(quantity * unitCost, 2);
+            AppendSupplierLedger(conn, tx, sup, refNo, "PurchaseReturn",
+                returnVal, 0m, $"Returned {quantity} x {med.Name}: {notes.Trim()}", userId);
+        }
+
+        tx.Commit();
+        return res;
+    }
+
+    public void RecordSupplierPayment(string supplierName, decimal amount, string refNumber, string notes, int userId)
+    {
+        if (string.IsNullOrWhiteSpace(supplierName) || amount <= 0m) return;
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+        var rno = string.IsNullOrWhiteSpace(refNumber) ? $"PAY-{DateTime.Now:yyyyMMddHHmmss}" : refNumber.Trim();
+        AppendSupplierLedger(conn, tx, supplierName.Trim(), rno, "Payment", amount, 0m,
+            string.IsNullOrWhiteSpace(notes) ? "Supplier Payment" : notes.Trim(), userId);
+        tx.Commit();
+        CloudSyncClient.NotifyDataChanged("supplier-payment");
+    }
+
+    public void LogSaleMovements(string billNumber, IEnumerable<(int MedicineId, string Name, int Qty, decimal UnitCost)> items, string entryType, int userId)
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+        foreach (var item in items)
+        {
+            if (item.MedicineId <= 0 || item.Qty <= 0) continue;
+            var bal = GetMedicineCurrentStock(conn, tx, item.MedicineId);
+            AppendStockLedger(conn, tx, item.MedicineId, item.Name, null, string.Empty,
+                billNumber, entryType, 0, item.Qty, bal, item.UnitCost, $"{entryType} on {billNumber}", userId);
+        }
+        tx.Commit();
+    }
+
+    public List<ProcedureRecipeItem> GetProcedureRecipes(int? serviceId = null)
+    {
+        var list = new List<ProcedureRecipeItem>();
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = serviceId.HasValue
+            ? "SELECT RecipeId, ServiceId, ServiceName, MedicineId, MedicineName, QuantityPerProcedure FROM ProcedureRecipes WHERE ServiceId = $sid ORDER BY ServiceName, MedicineName"
+            : "SELECT RecipeId, ServiceId, ServiceName, MedicineId, MedicineName, QuantityPerProcedure FROM ProcedureRecipes ORDER BY ServiceName, MedicineName";
+        if (serviceId.HasValue)
+            cmd.Parameters.AddWithValue("$sid", serviceId.Value);
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            list.Add(new ProcedureRecipeItem(r.GetInt32(0), r.GetInt32(1), r.GetString(2), r.GetInt32(3), r.GetString(4), r.GetInt32(5)));
+        }
+        return list;
+    }
+
+    public void SaveProcedureRecipe(int serviceId, string serviceName, int medicineId, string medicineName, int qtyPerProcedure)
+    {
+        if (serviceId <= 0 || medicineId <= 0 || qtyPerProcedure <= 0) return;
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO ProcedureRecipes (ServiceId, ServiceName, MedicineId, MedicineName, QuantityPerProcedure)
+            VALUES ($sid, $sname, $mid, $mname, $qty);
+            """;
+        cmd.Parameters.AddWithValue("$sid", serviceId);
+        cmd.Parameters.AddWithValue("$sname", serviceName ?? string.Empty);
+        cmd.Parameters.AddWithValue("$mid", medicineId);
+        cmd.Parameters.AddWithValue("$mname", medicineName ?? string.Empty);
+        cmd.Parameters.AddWithValue("$qty", qtyPerProcedure);
+        cmd.ExecuteNonQuery();
+    }
+
+    public void DeleteProcedureRecipe(int recipeId)
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "DELETE FROM ProcedureRecipes WHERE RecipeId = $id";
+        cmd.Parameters.AddWithValue("$id", recipeId);
+        cmd.ExecuteNonQuery();
+    }
+
+    public async Task DeductProcedureConsumablesAsync(
+        IInventoryService inventoryService,
+        IEnumerable<(int ServiceId, string ServiceName, int Qty)> serviceItems,
+        string billNumber,
+        int userId)
+    {
+        var recipes = GetProcedureRecipes();
+        if (recipes.Count == 0) return;
+
+        var ledgerRows = new List<(int MedicineId, string Name, int Qty, decimal UnitCost)>();
+        foreach (var svc in serviceItems)
+        {
+            if (svc.ServiceId <= 0 || svc.Qty <= 0) continue;
+            foreach (var rec in recipes.Where(r => r.ServiceId == svc.ServiceId))
+            {
+                var totalQty = rec.QuantityPerProcedure * svc.Qty;
+                if (totalQty <= 0) continue;
+                var res = await inventoryService.AdjustOrDispenseAsync(
+                    rec.MedicineId,
+                    StockTransactionType.Dispensed,
+                    totalQty,
+                    $"Procedure '{svc.ServiceName}' on {billNumber}",
+                    userId);
+                if (res.Success && res.Data is not null)
+                {
+                    var cost = GetItemMetadata(rec.MedicineId, res.Data.PurchasePrice).AverageCost;
+                    if (cost <= 0m) cost = res.Data.PurchasePrice;
+                    ledgerRows.Add((rec.MedicineId, res.Data.Name, totalQty, cost));
+                }
+            }
+        }
+
+        if (ledgerRows.Count > 0)
+            LogSaleMovements(billNumber, ledgerRows, "Procedure", userId);
+    }
+
+    public List<StockLedgerEntry> GetStockLedgerEntries(DateTime from, DateTime to, int? medicineId = null, string? batchFilter = null)
+    {
+        var list = new List<StockLedgerEntry>();
+        var utcFrom = from.Date.ToUniversalTime().ToString("O");
+        var utcTo = to.Date.AddDays(1).ToUniversalTime().ToString("O");
+
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT LedgerId, MedicineId, MedicineName, BatchId, BatchNumber, EntryDateUtc, RefNumber, EntryType, QtyIn, QtyOut, RunningBalance, UnitCost, Notes
+            FROM StockLedger
+            WHERE EntryDateUtc >= $from AND EntryDateUtc < $to
+              AND ($mid IS NULL OR MedicineId = $mid)
+            ORDER BY LedgerId DESC
+            LIMIT 500
+            """;
+        cmd.Parameters.AddWithValue("$from", utcFrom);
+        cmd.Parameters.AddWithValue("$to", utcTo);
+        cmd.Parameters.AddWithValue("$mid", (object?)medicineId ?? DBNull.Value);
+
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            var bno = r.GetString(4);
+            if (!string.IsNullOrWhiteSpace(batchFilter) && !bno.Contains(batchFilter.Trim(), StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var dt = DateTime.TryParse(r.GetString(5), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
+                ? parsed.ToLocalTime()
+                : DateTime.Now;
+            list.Add(new StockLedgerEntry(
+                r.GetInt32(0),
+                r.GetInt32(1),
+                r.GetString(2),
+                r.IsDBNull(3) ? null : r.GetInt32(3),
+                bno,
+                dt,
+                r.GetString(6),
+                r.GetString(7),
+                r.GetInt32(8),
+                r.GetInt32(9),
+                r.GetInt32(10),
+                Convert.ToDecimal(r.GetDouble(11)),
+                r.GetString(12)));
+        }
+        return list;
+    }
+
+    public List<SupplierLedgerEntry> GetSupplierLedgerEntries(DateTime from, DateTime to, string? supplierFilter = null)
+    {
+        var list = new List<SupplierLedgerEntry>();
+        var utcFrom = from.Date.ToUniversalTime().ToString("O");
+        var utcTo = to.Date.AddDays(1).ToUniversalTime().ToString("O");
+
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT SupplierLedgerId, SupplierName, EntryDateUtc, RefNumber, EntryType, Debit, Credit, RunningBalance, Notes
+            FROM SupplierLedger
+            WHERE EntryDateUtc >= $from AND EntryDateUtc < $to
+            ORDER BY SupplierLedgerId DESC
+            LIMIT 500
+            """;
+        cmd.Parameters.AddWithValue("$from", utcFrom);
+        cmd.Parameters.AddWithValue("$to", utcTo);
+
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            var sup = r.GetString(1);
+            if (!string.IsNullOrWhiteSpace(supplierFilter) && !sup.Contains(supplierFilter.Trim(), StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var dt = DateTime.TryParse(r.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
+                ? parsed.ToLocalTime()
+                : DateTime.Now;
+            list.Add(new SupplierLedgerEntry(
+                r.GetInt32(0),
+                sup,
+                dt,
+                r.GetString(3),
+                r.GetString(4),
+                Convert.ToDecimal(r.GetDouble(5)),
+                Convert.ToDecimal(r.GetDouble(6)),
+                Convert.ToDecimal(r.GetDouble(7)),
+                r.GetString(8)));
+        }
+        return list;
+    }
+
+    public List<SupplierPayableSummary> GetSupplierPayableSummaries(string? supplierFilter = null)
+    {
+        var map = new Dictionary<string, (decimal Purchases, decimal Paid, decimal Returns)>(StringComparer.OrdinalIgnoreCase);
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT SupplierName, EntryType, Debit, Credit FROM SupplierLedger";
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            var sup = r.GetString(0);
+            if (!string.IsNullOrWhiteSpace(supplierFilter) && !sup.Contains(supplierFilter.Trim(), StringComparison.OrdinalIgnoreCase))
+                continue;
+            var type = r.GetString(1);
+            var dr = Convert.ToDecimal(r.GetDouble(2));
+            var cr = Convert.ToDecimal(r.GetDouble(3));
+            map.TryGetValue(sup, out var cur);
+            if (type == "Purchase") cur.Purchases += cr;
+            else if (type == "Payment") cur.Paid += dr;
+            else if (type == "PurchaseReturn") cur.Returns += dr;
+            map[sup] = cur;
+        }
+
+        return map
+            .Select(kvp => new SupplierPayableSummary(
+                kvp.Key,
+                kvp.Value.Purchases,
+                kvp.Value.Paid,
+                kvp.Value.Returns,
+                Math.Max(0m, kvp.Value.Purchases - kvp.Value.Paid - kvp.Value.Returns)))
+            .OrderByDescending(x => x.RemainingPayable)
+            .ThenByDescending(x => x.TotalPurchases)
+            .ToList();
     }
 }

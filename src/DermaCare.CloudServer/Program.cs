@@ -77,7 +77,7 @@ app.MapPost("/api/admin/clinics/{id:int}/update-license", (int id, HttpRequest r
 {
     var session = db.ValidateSession(GetBearerToken(req));
     if (session is null || session.Value.Role != "SuperAdmin") return Results.Unauthorized();
-    db.UpdateLicense(id, body.MaxReceptionists, body.IsTrial, body.EnablePos, body.EnableInventory, body.EnableAppointments, body.EnableReports);
+    db.UpdateLicense(id, body.MaxReceptionists, body.IsTrial, body.EnablePos, body.EnableInventory, body.EnableAppointments, body.EnableReports, body.IsOfflineOnly, body.DurationMonths);
     return Results.Ok(db.GetClinicById(id));
 });
 
@@ -208,4 +208,5 @@ public record CreateClinicRequest(
     bool IsOfflineOnly = false, int DurationMonths = 12);
 public record UpdateLicenseRequest(
     int MaxReceptionists, bool IsTrial,
-    bool EnablePos, bool EnableInventory, bool EnableAppointments, bool EnableReports);
+    bool EnablePos, bool EnableInventory, bool EnableAppointments, bool EnableReports,
+    bool IsOfflineOnly = false, int DurationMonths = 12);

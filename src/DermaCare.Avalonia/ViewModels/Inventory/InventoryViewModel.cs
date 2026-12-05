@@ -66,6 +66,16 @@ public class InventoryViewModel : ViewModelBase
     private decimal _medMaxDiscount = 100m;
     private string _medRackLocation = string.Empty;
     private string _medTaxCode = string.Empty;
+    private string _medSubCategory = string.Empty;
+    private string _medDefaultSupplier = string.Empty;
+    private int _medStripsPerBox = 1;
+    private int _medUnitsPerStrip = 10;
+    private string _medBaseUnit = "Tablet";
+    private decimal _medTaxPercent;
+    private bool _isOpeningStock;
+    private ServiceItem? _selectedRecipeService;
+    private Medicine? _selectedRecipeMedicine;
+    private int _recipeQuantity = 1;
 
     // Stock In (Quick Single Batch) fields
     private string _stockLookupText = string.Empty;
@@ -157,13 +167,23 @@ public class InventoryViewModel : ViewModelBase
         PurchaseHistory = new ObservableCollection<PurchaseRecord>();
         HeldPurchases = new ObservableCollection<HeldPurchaseDraft>();
         PoRows = new ObservableCollection<PurchaseOrderItemRow>();
+        RecipeServices = new ObservableCollection<ServiceItem>();
+        ProcedureRecipes = new ObservableCollection<ProcedureRecipeItem>();
 
-        Categories = new[] { "Tablet", "Capsule", "Cream", "Ointment", "Gel", "Lotion", "Syrup", "Shampoo", "Injection", "Soap/Wash" };
-        Units = new[] { "Tablet", "Capsule", "Tube", "Bottle", "Pack", "Strip", "Vial", "Pcs" };
+        Categories = new[]
+        {
+            "Tablets", "Creams/Topicals", "Serums", "Injectables/Fillers", "Aesthetic Consumables",
+            "Tablet", "Capsule", "Cream", "Ointment", "Gel", "Lotion", "Syrup", "Shampoo", "Injection", "Soap/Wash"
+        };
+        Units = new[] { "Box", "Pack", "Strip", "Tablet", "Capsule", "Tube", "Bottle", "Vial", "ml", "Pcs" };
+        BaseUnits = new[] { "Tablet", "Capsule", "ml", "Tube", "Vial", "Pcs" };
         Strengths = new[] { "", "5mg", "10mg", "20mg", "25mg", "40mg", "50mg", "100mg", "125mg", "200mg", "250mg", "400mg", "500mg", "625mg", "1000mg", "0.1%", "0.5%", "1%", "2%", "5%", "10%", "15ml", "30ml", "60ml", "100ml", "120ml" };
         AdjustTypes = new[] { StockTransactionType.Dispensed, StockTransactionType.Returned, StockTransactionType.Adjusted, StockTransactionType.Expired };
         PurchaseTypes = new[] { "Cash", "Credit" };
         PoModes = Enum.GetValues<PurchaseOrderMode>();
+
+        AddRecipeCommand = new RelayCommand(AddProcedureRecipe);
+        DeleteRecipeCommand = new RelayCommand<ProcedureRecipeItem?>(DeleteProcedureRecipe);
 
         SearchCommand = new AsyncRelayCommand(LoadMedicinesAsync);
         LookupMedicineCommand = new AsyncRelayCommand(LookupMedicineAsync);
@@ -331,6 +351,37 @@ public class InventoryViewModel : ViewModelBase
     public decimal MedMaxDiscount { get => _medMaxDiscount; set => SetProperty(ref _medMaxDiscount, value); }
     public string MedRackLocation { get => _medRackLocation; set => SetProperty(ref _medRackLocation, value); }
     public string MedTaxCode { get => _medTaxCode; set => SetProperty(ref _medTaxCode, value); }
+    public string MedSubCategory { get => _medSubCategory; set => SetProperty(ref _medSubCategory, value); }
+    public string MedDefaultSupplier { get => _medDefaultSupplier; set => SetProperty(ref _medDefaultSupplier, value); }
+    public string[] BaseUnits { get; }
+    public string MedBaseUnit { get => _medBaseUnit; set => SetProperty(ref _medBaseUnit, value); }
+    public decimal MedTaxPercent { get => _medTaxPercent; set => SetProperty(ref _medTaxPercent, value); }
+    public int MedStripsPerBox
+    {
+        get => _medStripsPerBox;
+        set
+        {
+            if (SetProperty(ref _medStripsPerBox, Math.Max(1, value)))
+                MedPackSize = Math.Max(1, _medStripsPerBox * Math.Max(1, _medUnitsPerStrip));
+        }
+    }
+    public int MedUnitsPerStrip
+    {
+        get => _medUnitsPerStrip;
+        set
+        {
+            if (SetProperty(ref _medUnitsPerStrip, Math.Max(1, value)))
+                MedPackSize = Math.Max(1, Math.Max(1, _medStripsPerBox) * _medUnitsPerStrip);
+        }
+    }
+    public bool IsOpeningStock { get => _isOpeningStock; set => SetProperty(ref _isOpeningStock, value); }
+    public ObservableCollection<ServiceItem> RecipeServices { get; }
+    public ObservableCollection<ProcedureRecipeItem> ProcedureRecipes { get; }
+    public ServiceItem? SelectedRecipeService { get => _selectedRecipeService; set => SetProperty(ref _selectedRecipeService, value); }
+    public Medicine? SelectedRecipeMedicine { get => _selectedRecipeMedicine; set => SetProperty(ref _selectedRecipeMedicine, value); }
+    public int RecipeQuantity { get => _recipeQuantity; set => SetProperty(ref _recipeQuantity, Math.Max(1, value)); }
+    public ICommand AddRecipeCommand { get; }
+    public ICommand DeleteRecipeCommand { get; }
 
     public int SelectedPackSize => SelectedMedicine is null
         ? 1
@@ -515,6 +566,14 @@ public class InventoryViewModel : ViewModelBase
                 PurchaseHistory.Clear();
                 foreach (var h in history)
                     PurchaseHistory.Add(h);
+
+                RecipeServices.Clear();
+                foreach (var svc in _db.Services.Where(s => s.IsActive).OrderBy(s => s.ServiceName).ToList())
+                    RecipeServices.Add(svc);
+
+                ProcedureRecipes.Clear();
+                foreach (var rec in _posStore.GetProcedureRecipes())
+                    ProcedureRecipes.Add(rec);
 
                 LoadBulkRows();
             });
@@ -968,6 +1027,12 @@ public class InventoryViewModel : ViewModelBase
         MedMaxDiscount = 100m;
         MedRackLocation = string.Empty;
         MedTaxCode = string.Empty;
+        MedSubCategory = string.Empty;
+        MedDefaultSupplier = string.Empty;
+        MedStripsPerBox = 1;
+        MedUnitsPerStrip = 10;
+        MedBaseUnit = "Tablet";
+        MedTaxPercent = 0m;
         StatusMessage = "Ready to add a new medicine.";
     }
 
@@ -994,6 +1059,14 @@ public class InventoryViewModel : ViewModelBase
             MedMaxDiscount = meta.MaxDiscountPercent;
             MedRackLocation = meta.RackLocation;
             MedTaxCode = meta.TaxCode;
+            MedSubCategory = meta.SubCategory;
+            MedDefaultSupplier = meta.DefaultSupplier;
+            _medStripsPerBox = Math.Max(1, meta.StripsPerBox);
+            _medUnitsPerStrip = Math.Max(1, meta.UnitsPerStrip);
+            OnPropertyChanged(nameof(MedStripsPerBox));
+            OnPropertyChanged(nameof(MedUnitsPerStrip));
+            MedBaseUnit = meta.BaseUnit;
+            MedTaxPercent = meta.TaxPercent;
             _isMedicineLoadedForEdit = true;
             StatusMessage = $"Loaded '{SelectedMedicine.Name}' for editing.";
         }
@@ -1084,6 +1157,12 @@ public class InventoryViewModel : ViewModelBase
             existingMeta.MaxDiscountPercent = MedMaxDiscount;
             existingMeta.RackLocation = MedRackLocation;
             existingMeta.TaxCode = MedTaxCode;
+            existingMeta.SubCategory = MedSubCategory;
+            existingMeta.DefaultSupplier = MedDefaultSupplier;
+            existingMeta.StripsPerBox = Math.Max(1, MedStripsPerBox);
+            existingMeta.UnitsPerStrip = Math.Max(1, MedUnitsPerStrip);
+            existingMeta.BaseUnit = MedBaseUnit;
+            existingMeta.TaxPercent = MedTaxPercent;
             _posStore.SaveItemMetadata(existingMeta);
         }
 
@@ -1098,16 +1177,28 @@ public class InventoryViewModel : ViewModelBase
         if (SelectedMedicine is null) return;
 
         var userId = _session.CurrentUser?.UserId ?? 0;
-        var result = await _inventoryService.AddStockPurchaseAsync(
-            SelectedMedicine.MedicineId,
-            BatchNumber,
-            ExpiryDate,
-            PurchaseQuantity,
-            BatchPurchasePrice,
-            BatchSellingPrice,
-            Supplier,
-            BatchNotes,
-            userId);
+        var result = IsOpeningStock
+            ? await _posStore.RecordOpeningStockAsync(
+                _inventoryService,
+                SelectedMedicine.MedicineId,
+                BatchNumber,
+                ExpiryDate,
+                PurchaseQuantity,
+                BatchPurchasePrice,
+                BatchSellingPrice,
+                Supplier,
+                BatchNotes,
+                userId)
+            : await _inventoryService.AddStockPurchaseAsync(
+                SelectedMedicine.MedicineId,
+                BatchNumber,
+                ExpiryDate,
+                PurchaseQuantity,
+                BatchPurchasePrice,
+                BatchSellingPrice,
+                Supplier,
+                BatchNotes,
+                userId);
 
         if (!result.Success)
         {
@@ -1138,10 +1229,12 @@ public class InventoryViewModel : ViewModelBase
         if (SelectedMedicine is null) return;
 
         var userId = _session.CurrentUser?.UserId ?? 0;
-        var result = await _inventoryService.AdjustOrDispenseAsync(
+        var result = await _posStore.RecordControlledAdjustmentOrReturnAsync(
+            _inventoryService,
             SelectedMedicine.MedicineId,
             AdjustType,
             AdjustQuantity,
+            Supplier,
             AdjustNotes,
             userId);
 
@@ -1152,9 +1245,36 @@ public class InventoryViewModel : ViewModelBase
         }
 
         AdjustNotes = string.Empty;
-        StatusMessage = $"Recorded {AdjustType} ({AdjustQuantity}) for {SelectedMedicine.Name}.";
+        StatusMessage = $"Recorded {AdjustType} ({AdjustQuantity}) for {SelectedMedicine.Name} in Stock & Ledger.";
         CloudSyncClient.NotifyDataChanged("stock-adjusted");
         await LoadAllAsync();
+    }
+
+    private void AddProcedureRecipe()
+    {
+        if (SelectedRecipeService is null || SelectedRecipeMedicine is null || RecipeQuantity <= 0)
+        {
+            StatusMessage = "Select a procedure, a consumable item, and enter quantity > 0.";
+            return;
+        }
+        _posStore.SaveProcedureRecipe(
+            SelectedRecipeService.ServiceId,
+            SelectedRecipeService.ServiceName,
+            SelectedRecipeMedicine.MedicineId,
+            SelectedRecipeMedicine.Name,
+            RecipeQuantity);
+        ProcedureRecipes.Clear();
+        foreach (var r in _posStore.GetProcedureRecipes())
+            ProcedureRecipes.Add(r);
+        StatusMessage = $"Linked {RecipeQuantity}x {SelectedRecipeMedicine.Name} to {SelectedRecipeService.ServiceName}.";
+    }
+
+    private void DeleteProcedureRecipe(ProcedureRecipeItem? item)
+    {
+        if (item is null) return;
+        _posStore.DeleteProcedureRecipe(item.RecipeId);
+        ProcedureRecipes.Remove(item);
+        StatusMessage = $"Removed consumable link for {item.ServiceName}.";
     }
 
     private async Task ImportMedicinesAsync()

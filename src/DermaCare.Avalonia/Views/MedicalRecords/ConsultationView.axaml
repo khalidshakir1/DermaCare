@@ -46,13 +46,18 @@
                         <TextBlock Text="Prescriptions" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </DockPanel>
                     <WrapPanel>
-                        <TextBox Width="170" Text="{Binding DrugName}" PlaceholderText="Drug Name" Margin="0,0,8,4" />
-                        <TextBox Width="100" Text="{Binding Dose}" PlaceholderText="Dose" Margin="0,0,8,4" />
-                        <TextBox Width="120" Text="{Binding Frequency}" PlaceholderText="Frequency" Margin="0,0,8,4" />
-                        <TextBox Width="100" Text="{Binding Duration}" PlaceholderText="Duration" Margin="0,0,8,4" />
-                        <TextBox Width="180" Text="{Binding Instructions}" PlaceholderText="Instructions" Margin="0,0,8,4" />
+                        <TextBox MinWidth="180" Text="{Binding DrugName}" PlaceholderText="Drug Name" Margin="0,0,8,4" />
+                        <TextBox MinWidth="110" Text="{Binding Dose}" PlaceholderText="Dose" Margin="0,0,8,4" />
+                        <TextBox MinWidth="130" Text="{Binding Frequency}" PlaceholderText="Frequency" Margin="0,0,8,4" />
+                        <TextBox MinWidth="110" Text="{Binding Duration}" PlaceholderText="Duration" Margin="0,0,8,4" />
+                        <TextBox MinWidth="190" Text="{Binding Instructions}" PlaceholderText="Instructions" Margin="0,0,8,4" />
                         <Button Content="Add Rx" Command="{Binding AddPrescriptionCommand}" />
                     </WrapPanel>
+                    <TextBlock Text="{Binding DrugStockIndicator}"
+                               Foreground="{Binding DrugStockForeground}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap" />
                     <DataGrid ItemsSource="{Binding Prescriptions}" AutoGenerateColumns="False" IsReadOnly="True" Height="150">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Drug" Binding="{Binding DrugName}" Width="180" x:DataType="models:Prescription" />

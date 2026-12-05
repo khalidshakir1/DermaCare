@@ -1282,6 +1282,28 @@ public class InvoiceViewModel : ViewModelBase
                 return;
             }
 
+            var uid = _session.CurrentUser?.UserId ?? 0;
+            var soldMedLines = newItems
+                .Where(i => i.MedicineId.HasValue)
+                .Select(i =>
+                {
+                    var med = _allMedicines.FirstOrDefault(m => m.MedicineId == i.MedicineId!.Value);
+                    var cost = _itemMeta.TryGetValue(i.MedicineId!.Value, out var mMeta) && mMeta.AverageCost > 0
+                        ? mMeta.AverageCost
+                        : (med?.PurchasePrice ?? 0m);
+                    return (i.MedicineId!.Value, i.Description, i.Quantity, cost);
+                })
+                .ToList();
+            if (soldMedLines.Count > 0)
+                _posStore.LogSaleMovements(result.Data.BillNumber, soldMedLines, "Sale", uid);
+
+            var billedServices = newItems
+                .Where(i => i.ServiceId.HasValue)
+                .Select(i => (i.ServiceId!.Value, i.Description, i.Quantity))
+                .ToList();
+            if (billedServices.Count > 0)
+                await _posStore.DeductProcedureConsumablesAsync(_inventoryService, billedServices, result.Data.BillNumber, uid);
+
             _lastCashTendered = cashTendered;
             _lastCustomerPhone = phone;
             CloudSyncClient.NotifyDataChanged("invoice-created");

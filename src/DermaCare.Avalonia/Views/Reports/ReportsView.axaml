@@ -9,17 +9,21 @@
 
     <Grid Margin="20" RowDefinitions="Auto,Auto,Auto,*">
 
-        <WrapPanel Grid.Row="0" Margin="0,0,0,12">
+        <WrapPanel Grid.Row="0" Margin="0,0,0,10">
             <Button Content="Today (Daily Closing)" Command="{Binding DailyClosingCommand}" Margin="0,0,8,6" />
             <Button Content="Weekly (Last 7 Days)" Command="{Binding WeeklyReportCommand}" Margin="0,0,8,6" />
-            <Button Content="Monthly (This Month)" Command="{Binding MonthlyReportCommand}" Margin="0,0,16,6" />
+            <Button Content="Monthly (This Month)" Command="{Binding MonthlyReportCommand}" Margin="0,0,12,6" />
             <CalendarDatePicker MinWidth="165" SelectedDate="{Binding FromDate}" PlaceholderText="From" Margin="0,0,8,6" />
-            <CalendarDatePicker MinWidth="165" SelectedDate="{Binding ToDate}" PlaceholderText="To" Margin="0,0,10,6" />
-            <Button Content="Generate" Command="{Binding GenerateCommand}" Margin="0,0,8,6" />
-            <Button Classes="primary" Content="Export Full A4 PDF" Command="{Binding ExportFullA4PdfCommand}" Margin="0,0,8,6" />
+            <CalendarDatePicker MinWidth="165" SelectedDate="{Binding ToDate}" PlaceholderText="To" Margin="0,0,8,6" />
+            <TextBox MinWidth="145" Text="{Binding CategoryFilter}" PlaceholderText="Category filter" Margin="0,0,8,6" />
+            <TextBox MinWidth="165" Text="{Binding MedicineFilter}" PlaceholderText="Medicine filter" Margin="0,0,8,6" />
+            <TextBox MinWidth="135" Text="{Binding BatchFilter}" PlaceholderText="Batch filter" Margin="0,0,8,6" />
+            <Button Classes="primary" Content="Apply / Generate" Command="{Binding GenerateCommand}" Margin="0,0,8,6" />
+            <Button Content="Export Full A4 PDF" Command="{Binding ExportFullA4PdfCommand}" Margin="0,0,8,6" />
             <Button Content="Sync to Mobile / Cloud" Command="{Binding SyncCloudCommand}" Margin="0,0,8,6" />
             <Button Content="Export Summary PDF" Command="{Binding ExportPdfCommand}" Margin="0,0,8,6" />
             <Button Content="Export Excel" Command="{Binding ExportExcelCommand}" Margin="0,0,8,6" />
+            <Button Content="Export Valuation CSV" Command="{Binding ExportLedgerCsvCommand}" Margin="0,0,8,6" />
         </WrapPanel>
 
         <TextBlock Grid.Row="1" Text="{Binding StatusMessage}" FontWeight="SemiBold" Foreground="{Binding StatusForeground}" TextWrapping="Wrap" Margin="0,0,0,10" />
@@ -147,17 +151,111 @@
                 </DataGrid>
             </TabItem>
             <TabItem Header="Stock &amp; Valuation">
-                <DataGrid ItemsSource="{Binding StockItems}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
+                <Grid Margin="0,8,0,0" RowDefinitions="Auto,*">
+                    <WrapPanel Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock Text="{Binding TotalValuationCost, StringFormat='Total Cost Value: Rs. {0:N0}'}" FontWeight="Bold" Foreground="#1565C0" Margin="0,0,18,4" />
+                        <TextBlock Text="{Binding TotalValuationRetail, StringFormat='Total Retail Value: Rs. {0:N0}'}" FontWeight="Bold" Foreground="#00796B" Margin="0,0,18,4" />
+                        <TextBlock Text="{Binding TotalValuationProfit, StringFormat='Potential Profit: Rs. {0:N0}'}" FontWeight="Bold" Foreground="#2E7D32" Margin="0,0,18,4" />
+                    </WrapPanel>
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding StockValuationRows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Item / Medicine" Binding="{Binding Name}" MinWidth="180" Width="*" x:DataType="helpers:StockValuationRow" />
+                            <DataGridTextColumn Header="Category" Binding="{Binding Category}" MinWidth="115" Width="Auto" x:DataType="helpers:StockValuationRow" />
+                            <DataGridTextColumn Header="Packs &amp; Base Units" Binding="{Binding PackDisplay}" MinWidth="155" Width="Auto" x:DataType="helpers:StockValuationRow" />
+                            <DataGridTextColumn Header="Cost (Rs.)" Binding="{Binding CostPrice, StringFormat='Rs. {0:N0}'}" MinWidth="95" Width="Auto" x:DataType="helpers:StockValuationRow" />
+                            <DataGridTextColumn Header="Retail (Rs.)" Binding="{Binding RetailPrice, StringFormat='Rs. {0:N0}'}" MinWidth="95" Width="Auto" x:DataType="helpers:StockValuationRow" />
+                            <DataGridTextColumn Header="Cost Value" Binding="{Binding CostValue, StringFormat='Rs. {0:N0}'}" MinWidth="110" Width="Auto" x:DataType="helpers:StockValuationRow" />
+                            <DataGridTextColumn Header="Retail Value" Binding="{Binding RetailValue, StringFormat='Rs. {0:N0}'}" MinWidth="110" Width="Auto" x:DataType="helpers:StockValuationRow" />
+                            <DataGridTextColumn Header="Potential Profit" Binding="{Binding PotentialProfit, StringFormat='Rs. {0:N0}'}" MinWidth="120" Width="Auto" x:DataType="helpers:StockValuationRow" />
+                            <DataGridCheckBoxColumn Header="Low Stock" Binding="{Binding IsLowStock}" MinWidth="90" Width="Auto" x:DataType="helpers:StockValuationRow" />
+                            <DataGridTextColumn Header="Near Expiry" Binding="{Binding ExpiryBucket}" MinWidth="95" Width="Auto" x:DataType="helpers:StockValuationRow" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Item / Stock Ledger">
+                <DataGrid Margin="0,8,0,0" ItemsSource="{Binding StockLedgerEntries}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Medicine Name" Binding="{Binding Name}" MinWidth="180" Width="*" x:DataType="models:Medicine" />
-                        <DataGridTextColumn Header="Category" Binding="{Binding Category}" MinWidth="105" Width="Auto" x:DataType="models:Medicine" />
-                        <DataGridTextColumn Header="Brand" Binding="{Binding Company}" MinWidth="120" Width="Auto" x:DataType="models:Medicine" />
-                        <DataGridTextColumn Header="Stock" Binding="{Binding CurrentStock}" MinWidth="90" Width="Auto" x:DataType="models:Medicine" />
-                        <DataGridTextColumn Header="Min Alert" Binding="{Binding MinStockLevel}" MinWidth="90" Width="Auto" x:DataType="models:Medicine" />
-                        <DataGridTextColumn Header="Buy (Rs.)" Binding="{Binding PurchasePrice, StringFormat='Rs. {0:N0}'}" MinWidth="95" Width="Auto" x:DataType="models:Medicine" />
-                        <DataGridTextColumn Header="Sell (Rs.)" Binding="{Binding SellingPrice, StringFormat='Rs. {0:N0}'}" MinWidth="95" Width="Auto" x:DataType="models:Medicine" />
+                        <DataGridTextColumn Header="Date &amp; Time" Binding="{Binding EntryDate, StringFormat='dd/MM/yyyy HH:mm'}" MinWidth="135" Width="Auto" x:DataType="helpers:StockLedgerEntry" />
+                        <DataGridTextColumn Header="Ref #" Binding="{Binding RefNumber}" MinWidth="115" Width="Auto" x:DataType="helpers:StockLedgerEntry" />
+                        <DataGridTextColumn Header="Type" Binding="{Binding EntryType}" MinWidth="110" Width="Auto" x:DataType="helpers:StockLedgerEntry" />
+                        <DataGridTextColumn Header="Medicine / Item" Binding="{Binding MedicineName}" MinWidth="170" Width="*" x:DataType="helpers:StockLedgerEntry" />
+                        <DataGridTextColumn Header="Batch #" Binding="{Binding BatchNumber}" MinWidth="95" Width="Auto" x:DataType="helpers:StockLedgerEntry" />
+                        <DataGridTextColumn Header="Qty In" Binding="{Binding QtyIn}" MinWidth="75" Width="Auto" x:DataType="helpers:StockLedgerEntry" />
+                        <DataGridTextColumn Header="Qty Out" Binding="{Binding QtyOut}" MinWidth="80" Width="Auto" x:DataType="helpers:StockLedgerEntry" />
+                        <DataGridTextColumn Header="Balance" Binding="{Binding RunningBalance}" MinWidth="85" Width="Auto" x:DataType="helpers:StockLedgerEntry" />
+                        <DataGridTextColumn Header="Unit Cost" Binding="{Binding UnitCost, StringFormat='Rs. {0:N2}'}" MinWidth="95" Width="Auto" x:DataType="helpers:StockLedgerEntry" />
+                        <DataGridTextColumn Header="Notes" Binding="{Binding Notes}" MinWidth="160" Width="Auto" x:DataType="helpers:StockLedgerEntry" />
                     </DataGrid.Columns>
                 </DataGrid>
+            </TabItem>
+            <TabItem Header="Supplier Ledger &amp; Payables">
+                <Grid Margin="0,8,0,0" RowDefinitions="Auto,*,Auto,*">
+                    <WrapPanel Grid.Row="0" Margin="0,0,0,8">
+                        <TextBlock Text="{Binding TotalPayableBalance, StringFormat='Total Remaining Payables: Rs. {0:N0}'}" FontWeight="Bold" Foreground="#D32F2F" Margin="0,0,16,4" />
+                    </WrapPanel>
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding SupplierPayables}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto" Margin="0,0,0,10">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Supplier" Binding="{Binding SupplierName}" MinWidth="180" Width="*" x:DataType="helpers:SupplierPayableSummary" />
+                            <DataGridTextColumn Header="Total Purchases" Binding="{Binding TotalPurchases, StringFormat='Rs. {0:N0}'}" MinWidth="130" Width="Auto" x:DataType="helpers:SupplierPayableSummary" />
+                            <DataGridTextColumn Header="Total Paid" Binding="{Binding TotalPaid, StringFormat='Rs. {0:N0}'}" MinWidth="120" Width="Auto" x:DataType="helpers:SupplierPayableSummary" />
+                            <DataGridTextColumn Header="Returns" Binding="{Binding TotalReturns, StringFormat='Rs. {0:N0}'}" MinWidth="110" Width="Auto" x:DataType="helpers:SupplierPayableSummary" />
+                            <DataGridTextColumn Header="Remaining Payable" Binding="{Binding RemainingPayable, StringFormat='Rs. {0:N0}'}" MinWidth="145" Width="Auto" x:DataType="helpers:SupplierPayableSummary" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Grid.Row="2" Text="Supplier Statement (Debit / Credit / Running Balance)" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <DataGrid Grid.Row="3" ItemsSource="{Binding SupplierLedgerEntries}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Date &amp; Time" Binding="{Binding EntryDate, StringFormat='dd/MM/yyyy HH:mm'}" MinWidth="135" Width="Auto" x:DataType="helpers:SupplierLedgerEntry" />
+                            <DataGridTextColumn Header="Supplier" Binding="{Binding SupplierName}" MinWidth="150" Width="Auto" x:DataType="helpers:SupplierLedgerEntry" />
+                            <DataGridTextColumn Header="Ref #" Binding="{Binding RefNumber}" MinWidth="115" Width="Auto" x:DataType="helpers:SupplierLedgerEntry" />
+                            <DataGridTextColumn Header="Type" Binding="{Binding EntryType}" MinWidth="110" Width="Auto" x:DataType="helpers:SupplierLedgerEntry" />
+                            <DataGridTextColumn Header="Debit (Paid/Ret)" Binding="{Binding Debit, StringFormat='Rs. {0:N0}'}" MinWidth="125" Width="Auto" x:DataType="helpers:SupplierLedgerEntry" />
+                            <DataGridTextColumn Header="Credit (Bill)" Binding="{Binding Credit, StringFormat='Rs. {0:N0}'}" MinWidth="115" Width="Auto" x:DataType="helpers:SupplierLedgerEntry" />
+                            <DataGridTextColumn Header="Balance" Binding="{Binding RunningBalance, StringFormat='Rs. {0:N0}'}" MinWidth="115" Width="Auto" x:DataType="helpers:SupplierLedgerEntry" />
+                            <DataGridTextColumn Header="Notes" Binding="{Binding Notes}" MinWidth="160" Width="*" x:DataType="helpers:SupplierLedgerEntry" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Profit &amp; Margin">
+                <Grid Margin="0,8,0,0" RowDefinitions="Auto,*">
+                    <WrapPanel Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock Text="{Binding TotalMarginRevenue, StringFormat='Revenue: Rs. {0:N0}'}" FontWeight="Bold" Foreground="#1565C0" Margin="0,0,18,4" />
+                        <TextBlock Text="{Binding TotalMarginProfit, StringFormat='Net Profit: Rs. {0:N0}'}" FontWeight="Bold" Foreground="#00796B" Margin="0,0,18,4" />
+                    </WrapPanel>
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding ProfitMarginRows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Medicine / Procedure" Binding="{Binding Name}" MinWidth="200" Width="*" x:DataType="helpers:ProfitMarginRow" />
+                            <DataGridTextColumn Header="Category" Binding="{Binding Category}" MinWidth="120" Width="Auto" x:DataType="helpers:ProfitMarginRow" />
+                            <DataGridTextColumn Header="Kind" Binding="{Binding ItemKind}" MinWidth="95" Width="Auto" x:DataType="helpers:ProfitMarginRow" />
+                            <DataGridTextColumn Header="Units" Binding="{Binding UnitsSold}" MinWidth="75" Width="Auto" x:DataType="helpers:ProfitMarginRow" />
+                            <DataGridTextColumn Header="Revenue" Binding="{Binding Revenue, StringFormat='Rs. {0:N0}'}" MinWidth="110" Width="Auto" x:DataType="helpers:ProfitMarginRow" />
+                            <DataGridTextColumn Header="COGS" Binding="{Binding Cogs, StringFormat='Rs. {0:N0}'}" MinWidth="105" Width="Auto" x:DataType="helpers:ProfitMarginRow" />
+                            <DataGridTextColumn Header="Net Profit" Binding="{Binding NetProfit, StringFormat='Rs. {0:N0}'}" MinWidth="115" Width="Auto" x:DataType="helpers:ProfitMarginRow" />
+                            <DataGridTextColumn Header="Margin %" Binding="{Binding MarginPercent, StringFormat='{}{0:N1}%'}" MinWidth="95" Width="Auto" x:DataType="helpers:ProfitMarginRow" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Fast vs. Dead Stock">
+                <Grid Margin="0,8,0,0" RowDefinitions="Auto,*">
+                    <WrapPanel Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock Text="Window (Days):" VerticalAlignment="Center" Margin="0,0,8,4" />
+                        <ComboBox MinWidth="95" ItemsSource="{Binding VelocityDaysOptions}" SelectedItem="{Binding VelocityDays}" Margin="0,0,8,4" />
+                        <Button Content="Refresh Velocity" Command="{Binding GenerateCommand}" Margin="0,0,0,4" />
+                    </WrapPanel>
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding VelocityRows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Medicine / Item" Binding="{Binding Name}" MinWidth="200" Width="*" x:DataType="helpers:StockMovementVelocityRow" />
+                            <DataGridTextColumn Header="Category" Binding="{Binding Category}" MinWidth="120" Width="Auto" x:DataType="helpers:StockMovementVelocityRow" />
+                            <DataGridTextColumn Header="Current Stock" Binding="{Binding CurrentStock}" MinWidth="115" Width="Auto" x:DataType="helpers:StockMovementVelocityRow" />
+                            <DataGridTextColumn Header="Units Moved" Binding="{Binding UnitsSold}" MinWidth="110" Width="Auto" x:DataType="helpers:StockMovementVelocityRow" />
+                            <DataGridTextColumn Header="Last Movement" Binding="{Binding LastMovementDate, StringFormat='dd/MM/yyyy'}" MinWidth="125" Width="Auto" x:DataType="helpers:StockMovementVelocityRow" />
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" MinWidth="130" Width="Auto" x:DataType="helpers:StockMovementVelocityRow" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
             </TabItem>
             <TabItem Header="Expiring Soon">
                 <DataGrid ItemsSource="{Binding ExpiringBatches}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">

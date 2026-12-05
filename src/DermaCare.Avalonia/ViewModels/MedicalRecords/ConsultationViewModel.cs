@@ -18,9 +18,11 @@ public class ConsultationViewModel : ViewModelBase
 {
     private readonly IMedicalRecordService _recordService;
     private readonly IBillingService _billingService;
+    private readonly IInventoryService _inventoryService;
     private readonly INavigationService _navigationService;
     private readonly IFileDialogService _fileDialogService;
     private readonly PdfReportExporter _pdfExporter;
+    private List<Medicine> _allMedicines = new();
 
     private Appointment? _appointment;
     private string _chiefComplaint = string.Empty;
@@ -42,15 +44,18 @@ public class ConsultationViewModel : ViewModelBase
     public ConsultationViewModel(
         IMedicalRecordService recordService,
         IBillingService billingService,
+        IInventoryService inventoryService,
         INavigationService navigationService,
         IFileDialogService fileDialogService,
         PdfReportExporter pdfExporter)
     {
         _recordService = recordService;
         _billingService = billingService;
+        _inventoryService = inventoryService;
         _navigationService = navigationService;
         _fileDialogService = fileDialogService;
         _pdfExporter = pdfExporter;
+        _ = LoadMedicinesCacheAsync();
 
         Prescriptions = new ObservableCollection<Prescription>();
         Photos = new ObservableCollection<PatientPhoto>();
@@ -90,7 +95,59 @@ public class ConsultationViewModel : ViewModelBase
     public string TreatmentPlan { get => _treatmentPlan; set => SetProperty(ref _treatmentPlan, value); }
     public string? ProcedureNotes { get => _procedureNotes; set => SetProperty(ref _procedureNotes, value); }
 
-    public string DrugName { get => _drugName; set => SetProperty(ref _drugName, value); }
+    public string DrugName
+    {
+        get => _drugName;
+        set
+        {
+            if (SetProperty(ref _drugName, value))
+            {
+                OnPropertyChanged(nameof(DrugStockIndicator));
+                OnPropertyChanged(nameof(DrugStockForeground));
+            }
+        }
+    }
+
+    public string DrugStockIndicator
+    {
+        get
+        {
+            var term = DrugName?.Trim();
+            if (string.IsNullOrWhiteSpace(term) || _allMedicines.Count == 0) return string.Empty;
+            var match = _allMedicines.FirstOrDefault(m => m.Name.Equals(term, StringComparison.OrdinalIgnoreCase))
+                        ?? _allMedicines.FirstOrDefault(m => m.Name.Contains(term, StringComparison.OrdinalIgnoreCase));
+            if (match is null) return "Not in pharmacy catalog";
+            if (match.CurrentStock <= 0) return $"{match.Name}: OUT OF STOCK (0)";
+            if (match.CurrentStock <= match.MinStockLevel) return $"{match.Name}: Low Stock ({match.CurrentStock} {match.Unit}s, Rs. {match.SellingPrice:N0})";
+            return $"{match.Name}: In Stock ({match.CurrentStock} {match.Unit}s, Rs. {match.SellingPrice:N0})";
+        }
+    }
+
+    public string DrugStockForeground
+    {
+        get
+        {
+            var term = DrugName?.Trim();
+            if (string.IsNullOrWhiteSpace(term)) return "#64748B";
+            var match = _allMedicines.FirstOrDefault(m => m.Name.Equals(term, StringComparison.OrdinalIgnoreCase))
+                        ?? _allMedicines.FirstOrDefault(m => m.Name.Contains(term, StringComparison.OrdinalIgnoreCase));
+            if (match is null) return "#64748B";
+            if (match.CurrentStock <= 0) return "#D32F2F";
+            if (match.CurrentStock <= match.MinStockLevel) return "#EF6C00";
+            return "#00796B";
+        }
+    }
+
+    private async Task LoadMedicinesCacheAsync()
+    {
+        try
+        {
+            _allMedicines = (await _inventoryService.GetMedicinesAsync()).ToList();
+            OnPropertyChanged(nameof(DrugStockIndicator));
+            OnPropertyChanged(nameof(DrugStockForeground));
+        }
+        catch { }
+    }
     public string Dose { get => _dose; set => SetProperty(ref _dose, value); }
     public string Frequency { get => _frequency; set => SetProperty(ref _frequency, value); }
     public string Duration { get => _duration; set => SetProperty(ref _duration, value); }

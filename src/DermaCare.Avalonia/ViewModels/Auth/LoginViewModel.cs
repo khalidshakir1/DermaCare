@@ -70,8 +70,7 @@ public class LoginViewModel : ViewModelBase
         });
         ResetPasswordCommand = new AsyncRelayCommand(ResetPasswordAsync);
 
-        var lic = _posStore.GetLicenseInfo();
-        _isLicenseLocked = lic.IsTrialExpired || lic.IsLicenseExpired;
+        _isLicenseLocked = false;
 
         ToggleModeCommand = new RelayCommand(() =>
         {
@@ -218,6 +217,8 @@ public class LoginViewModel : ViewModelBase
     public ICommand RegisterDoctorCommand => _registerDoctorCommand;
     public ICommand ToggleModeCommand { get; }
 
+    private bool _pendingAuthenticatedAfterLock;
+
     private async Task LoginAsync()
     {
         IsBusy = true;
@@ -227,15 +228,6 @@ public class LoginViewModel : ViewModelBase
         try
         {
             var currentLic = _posStore.GetLicenseInfo();
-            if (currentLic.IsTrialExpired || currentLic.IsLicenseExpired)
-            {
-                await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    IsLicenseLocked = true;
-                    ErrorMessage = "License / Trial expired. Enter a new DevStackX license key below.";
-                });
-                return;
-            }
 
             var result = await _authService.LoginAsync(Username, Password);
             if (!result.Success)
@@ -330,6 +322,16 @@ public class LoginViewModel : ViewModelBase
                     return;
                 }
 
+                var updatedLic = _posStore.GetLicenseInfo();
+                if (updatedLic.IsTrialExpired || updatedLic.IsLicenseExpired)
+                {
+                    _pendingAuthenticatedAfterLock = true;
+                    IsLicenseLocked = true;
+                    ErrorMessage = "Your 14-day trial / license has expired. Enter your DevStackX license key below to move forward.";
+                    return;
+                }
+
+                _pendingAuthenticatedAfterLock = false;
                 Password = string.Empty;
                 _navigationService.NavigateTo<DashboardViewModel>();
             });
@@ -385,6 +387,13 @@ public class LoginViewModel : ViewModelBase
         RenewalLicenseKey = string.Empty;
         IsLicenseLocked = false;
         OnPropertyChanged(nameof(LicenseStatusText));
+        if (_pendingAuthenticatedAfterLock)
+        {
+            _pendingAuthenticatedAfterLock = false;
+            Password = string.Empty;
+            _navigationService.NavigateTo<DashboardViewModel>();
+            return;
+        }
         SuccessMessage = "License renewed! You can now sign in.";
     }
 

@@ -131,9 +131,23 @@
                                             <TextBlock Text="Rack / Shelf" FontSize="11" Opacity="0.7" />
                                             <TextBox Text="{Binding MedRackLocation}" PlaceholderText="Enter rack / shelf" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="2" Spacing="3">
+                                        <StackPanel Grid.Column="0" Spacing="3">
                                             <TextBlock Text="Tax / PCT Code" FontSize="11" Opacity="0.7" />
                                             <TextBox Text="{Binding MedTaxCode}" PlaceholderText="Optional" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="3">
+                                            <TextBlock Text="Sub-Category" FontSize="11" Opacity="0.7" />
+                                            <TextBox Text="{Binding MedSubCategory}" PlaceholderText="e.g. Retinoid / PRP" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,10,*">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Default Supplier" FontSize="11" Opacity="0.7" />
+                                            <TextBox Text="{Binding MedDefaultSupplier}" PlaceholderText="Default supplier" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="3">
+                                            <TextBlock Text="Tax %" FontSize="11" Opacity="0.7" />
+                                            <TextBox Text="{Binding MedTaxPercent, Converter={x:Static helpers:SafeDecimalConverter.Instance}}" PlaceholderText="0" />
                                         </StackPanel>
                                     </Grid>
                                 </StackPanel>
@@ -144,8 +158,22 @@
                                             <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding MedCategory}" HorizontalAlignment="Stretch" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" Spacing="3">
-                                            <TextBlock Text="Unit" FontSize="11" Opacity="0.7" />
+                                            <TextBlock Text="Purchase Unit" FontSize="11" Opacity="0.7" />
                                             <ComboBox ItemsSource="{Binding Units}" SelectedItem="{Binding MedUnit}" HorizontalAlignment="Stretch" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,10,*,10,*">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Strips / Box" FontSize="11" Opacity="0.7" TextWrapping="Wrap" />
+                                            <TextBox Text="{Binding MedStripsPerBox, Converter={x:Static helpers:SafeDecimalConverter.Instance}}" PlaceholderText="1" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="3">
+                                            <TextBlock Text="Units / Strip" FontSize="11" Opacity="0.7" TextWrapping="Wrap" />
+                                            <TextBox Text="{Binding MedUnitsPerStrip, Converter={x:Static helpers:SafeDecimalConverter.Instance}}" PlaceholderText="10" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="4" Spacing="3">
+                                            <TextBlock Text="Base Unit" FontSize="11" Opacity="0.7" TextWrapping="Wrap" />
+                                            <ComboBox ItemsSource="{Binding BaseUnits}" SelectedItem="{Binding MedBaseUnit}" HorizontalAlignment="Stretch" />
                                         </StackPanel>
                                     </Grid>
                                     <Grid ColumnDefinitions="*,10,*,10,*">
@@ -319,7 +347,8 @@
                                 <TextBox Text="{Binding BatchNotes}" PlaceholderText="Invoice # or remarks (optional)" />
                             </StackPanel>
 
-                            <StackPanel Orientation="Horizontal" Spacing="10">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <CheckBox Content="Opening Stock Entry (Initial Stock Setup)" IsChecked="{Binding IsOpeningStock}" VerticalAlignment="Center" />
                                 <Button Classes="primary" Content="Save Stock" Command="{Binding AddStockCommand}" Padding="18,9" />
                             </StackPanel>
                         </StackPanel>
@@ -421,12 +450,69 @@
                             <TextBox Text="{Binding AdjustQuantity, Converter={x:Static helpers:SafeDecimalConverter.Instance}}" PlaceholderText="0" />
                         </StackPanel>
                         <StackPanel Spacing="3">
-                            <TextBlock Text="Notes (Supplier Return Reason / Adjustment Note)" FontSize="11" Opacity="0.7" />
-                            <TextBox Text="{Binding AdjustNotes}" PlaceholderText="Enter reason or note" />
+                            <TextBlock Text="Supplier (For Purchase Return)" FontSize="11" Opacity="0.7" />
+                            <ComboBox ItemsSource="{Binding Suppliers}" Text="{Binding Supplier}" IsEditable="True" PlaceholderText="Select supplier for return" HorizontalAlignment="Stretch" />
+                        </StackPanel>
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Reason / Note * (Mandatory for Audit / Damage / Expiry / Supplier Return)" FontSize="11" Opacity="0.7" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding AdjustNotes}" PlaceholderText="Enter mandatory reason or note" />
                         </StackPanel>
                         <Button Classes="primary" Content="Record Movement" Command="{Binding AdjustStockCommand}" HorizontalAlignment="Left" />
                     </StackPanel>
                 </Border>
+            </TabItem>
+
+            <!-- Tab 6: Procedure Recipes / Consumables -->
+            <TabItem Header="Procedure Recipes" IsVisible="{Binding CanEditInventory}">
+                <Grid Margin="12" RowDefinitions="Auto,*">
+                    <Border Grid.Row="0" Classes="card" Padding="14" Margin="0,0,0,12">
+                        <WrapPanel>
+                            <StackPanel Spacing="3" Margin="0,0,10,6">
+                                <TextBlock Text="Clinical Procedure / Service" FontSize="11" Opacity="0.7" />
+                                <ComboBox MinWidth="240" ItemsSource="{Binding RecipeServices}" SelectedItem="{Binding SelectedRecipeService}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="models:ServiceItem">
+                                            <TextBlock Text="{Binding ServiceName}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Spacing="3" Margin="0,0,10,6">
+                                <TextBlock Text="Consumable / Medicine" FontSize="11" Opacity="0.7" />
+                                <ComboBox MinWidth="240" ItemsSource="{Binding Medicines}" SelectedItem="{Binding SelectedRecipeMedicine}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="models:Medicine">
+                                            <TextBlock Text="{Binding Name}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Spacing="3" Margin="0,0,10,6">
+                                <TextBlock Text="Qty / Procedure (Base Units)" FontSize="11" Opacity="0.7" />
+                                <TextBox MinWidth="120" Text="{Binding RecipeQuantity, Converter={x:Static helpers:SafeDecimalConverter.Instance}}" PlaceholderText="1" />
+                            </StackPanel>
+                            <Button Classes="primary" Content="Link Consumable" Command="{Binding AddRecipeCommand}" VerticalAlignment="Bottom" Margin="0,0,0,6" />
+                        </WrapPanel>
+                    </Border>
+
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding ProcedureRecipes}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Procedure / Service" Binding="{Binding ServiceName}" MinWidth="220" Width="*" x:DataType="helpers:ProcedureRecipeItem" />
+                            <DataGridTextColumn Header="Consumable / Medicine" Binding="{Binding MedicineName}" MinWidth="220" Width="*" x:DataType="helpers:ProcedureRecipeItem" />
+                            <DataGridTextColumn Header="Qty / Procedure" Binding="{Binding QuantityPerProcedure}" MinWidth="130" Width="Auto" x:DataType="helpers:ProcedureRecipeItem" />
+                            <DataGridTemplateColumn Header="Action" MinWidth="100" Width="Auto">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="helpers:ProcedureRecipeItem">
+                                        <Button Content="Remove"
+                                                Command="{Binding $parent[UserControl].((vm:InventoryViewModel)DataContext).DeleteRecipeCommand}"
+                                                CommandParameter="{Binding}"
+                                                Padding="8,4" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
             </TabItem>
 
             <!-- Tab 8: Expiring Batches -->

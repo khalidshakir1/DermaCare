@@ -170,7 +170,9 @@ public class CloudDb
         bool pos, bool inv, bool appt, bool rep,
         bool isOfflineOnly = false, int durationMonths = 12)
     {
-        var key = GenerateSignedLicenseKey(maxReceptionists, pos, inv, appt, rep, isOfflineOnly, durationMonths);
+        var key = isTrial
+            ? string.Empty
+            : GenerateSignedLicenseKey(maxReceptionists, pos, inv, appt, rep, isOfflineOnly, durationMonths);
         var now = DateTime.UtcNow;
         var trialEnd = isTrial ? now.AddDays(14) : (durationMonths <= 0 ? DateTime.MaxValue : now.AddMonths(durationMonths));
 
@@ -283,20 +285,25 @@ public class CloudDb
         return cmd.ExecuteNonQuery() > 0;
     }
 
-    public void UpdateLicense(int clinicId, int seats, bool isTrial, bool pos, bool inv, bool appt, bool rep)
+    public void UpdateLicense(int clinicId, int seats, bool isTrial, bool pos, bool inv, bool appt, bool rep, bool isOfflineOnly = false, int durationMonths = 12)
     {
-        var key = GenerateSignedLicenseKey(seats, pos, inv, appt, rep);
+        var key = isTrial ? string.Empty : GenerateSignedLicenseKey(seats, pos, inv, appt, rep, isOfflineOnly, durationMonths);
+        var now = DateTime.UtcNow;
+        var trialEnd = isTrial ? now.AddDays(14) : (durationMonths <= 0 ? DateTime.MaxValue : now.AddMonths(durationMonths));
         using var conn = new SqliteConnection(_connStr);
         conn.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             UPDATE Clinics SET
-                LicenseKey = $lk, IsTrial = $tr, MaxReceptionists = $mr,
-                EnablePos = $pos, EnableInventory = $inv, EnableAppointments = $app, EnableReports = $rep
+                LicenseKey = $lk, IsTrial = $tr, IsOfflineOnly = $off, DurationMonths = $dur, TrialEndsUtc = $te,
+                MaxReceptionists = $mr, EnablePos = $pos, EnableInventory = $inv, EnableAppointments = $app, EnableReports = $rep
             WHERE ClinicId = $id
             """;
         cmd.Parameters.AddWithValue("$lk", key);
         cmd.Parameters.AddWithValue("$tr", isTrial ? 1 : 0);
+        cmd.Parameters.AddWithValue("$off", isOfflineOnly ? 1 : 0);
+        cmd.Parameters.AddWithValue("$dur", durationMonths);
+        cmd.Parameters.AddWithValue("$te", trialEnd.ToString("O"));
         cmd.Parameters.AddWithValue("$mr", Math.Clamp(seats, 1, 3));
         cmd.Parameters.AddWithValue("$pos", pos ? 1 : 0);
         cmd.Parameters.AddWithValue("$inv", inv ? 1 : 0);
