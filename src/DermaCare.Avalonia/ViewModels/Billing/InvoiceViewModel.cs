@@ -293,7 +293,23 @@ public class InvoiceViewModel : ViewModelBase
         }
     }
 
-    public string PrimaryCheckoutText => IsReturnWithoutReceiptMode ? "Process Receipt-less Return" : "Pay Full & Slip (F12)";
+    public string PrimaryCheckoutText
+    {
+        get
+        {
+            var hasRet = LineItems.Any(i => i.IsReturnItem);
+            var hasNew = LineItems.Any(i => !i.IsReturnItem);
+            if (hasRet && hasNew)
+            {
+                if (ExchangeRefundDue > 0m) return "Complete Exchange & Refund";
+                if (DraftTotal == 0m) return "Complete Even Exchange";
+                return "Pay Difference & Slip (F12)";
+            }
+            if (hasRet || IsReturnWithoutReceiptMode)
+                return "Process Receipt-less Return";
+            return "Pay Full & Slip (F12)";
+        }
+    }
     public string ReturnReason { get => _returnReason; set => SetProperty(ref _returnReason, value); }
 
     public ServiceItem? SelectedService { get => _selectedService; set => SetProperty(ref _selectedService, value); }
@@ -438,25 +454,30 @@ public class InvoiceViewModel : ViewModelBase
         }
     }
 
-    public decimal DraftSubtotal => LineItems.Sum(i => i.GrossTotal);
-    public decimal DraftTotal
+    public decimal ReturnedTotal => LineItems.Where(i => i.IsReturnItem).Sum(i => i.LineTotal);
+    public decimal NewItemsGrossSubtotal => LineItems.Where(i => !i.IsReturnItem).Sum(i => i.GrossTotal);
+    public decimal NewItemsNetTotal
     {
         get
         {
-            var gross = DraftSubtotal;
-            var itemDisc = LineItems.Sum(i => i.EffectiveDiscount);
+            var gross = NewItemsGrossSubtotal;
+            var itemDisc = LineItems.Where(i => !i.IsReturnItem).Sum(i => i.EffectiveDiscount);
             var afterItem = Math.Max(0m, gross - itemDisc);
             var billDisc = Math.Max(0m, DiscountAmount) + (afterItem * Math.Clamp(DiscountPercent, 0m, 100m) / 100m);
             return Math.Max(0m, gross - Math.Min(gross, itemDisc + billDisc));
         }
     }
 
+    public decimal DraftSubtotal => NewItemsGrossSubtotal - ReturnedTotal;
+    public decimal DraftTotal => Math.Max(0m, NewItemsNetTotal - ReturnedTotal);
+    public decimal ExchangeRefundDue => Math.Max(0m, ReturnedTotal - NewItemsNetTotal);
+
     public decimal DraftCost
     {
         get
         {
             decimal cost = 0m;
-            foreach (var item in LineItems.Where(i => i.MedicineId.HasValue))
+            foreach (var item in LineItems.Where(i => !i.IsReturnItem && i.MedicineId.HasValue))
             {
                 var med = _allMedicines.FirstOrDefault(m => m.MedicineId == item.MedicineId!.Value);
                 if (med is null) continue;
@@ -469,15 +490,28 @@ public class InvoiceViewModel : ViewModelBase
         }
     }
 
-    public decimal DraftProfit => DraftTotal - DraftCost;
-    public string ProfitMarginText => DraftTotal > 0
-        ? $"Est. Profit: Rs. {DraftProfit:N0} ({(DraftProfit / DraftTotal * 100m):N1}%)"
+    public decimal DraftProfit => NewItemsNetTotal - DraftCost;
+    public string ProfitMarginText => NewItemsNetTotal > 0
+        ? $"Est. Profit: Rs. {DraftProfit:N0} ({(DraftProfit / NewItemsNetTotal * 100m):N1}%)"
         : "Est. Profit: Rs. 0";
 
     public string LiveBalanceText
     {
         get
         {
+            var hasRet = LineItems.Any(i => i.IsReturnItem);
+            var hasNew = LineItems.Any(i => !i.IsReturnItem);
+            if (hasRet && hasNew)
+            {
+                if (ExchangeRefundDue > 0m)
+                    return $"Return Credit: Rs. {ReturnedTotal:N0}  |  Refund to Patient: Rs. {ExchangeRefundDue:N2}";
+                if (InitialPaymentAmount > DraftTotal)
+                    return $"Return Credit: Rs. {ReturnedTotal:N0}  |  Change Due: Rs. {InitialPaymentAmount - DraftTotal:N2}";
+                return $"Return Credit: Rs. {ReturnedTotal:N0}  |  Difference to Pay: Rs. {Math.Max(0m, DraftTotal - InitialPaymentAmount):N2}";
+            }
+            if (hasRet)
+                return $"Return Refund: Rs. {ReturnedTotal:N2} (Stock will be restored)";
+
             if (InitialPaymentAmount > DraftTotal)
                 return $"Change Due: Rs. {InitialPaymentAmount - DraftTotal:N2}";
             return $"Balance Due: Rs. {Math.Max(0m, DraftTotal - InitialPaymentAmount):N2}";
@@ -534,6 +568,7 @@ public class InvoiceViewModel : ViewModelBase
         OnPropertyChanged(nameof(LiveBalanceText));
         OnPropertyChanged(nameof(ProfitMarginText));
         OnPropertyChanged(nameof(HasNoLineItems));
+        OnPropertyChanged(nameof(PrimaryCheckoutText));
         SaveToDraftState();
     }
 
@@ -688,6 +723,32 @@ public class InvoiceViewModel : ViewModelBase
         OnPropertyChanged(nameof(ShowSearchDropdown));
     }
 
+    public async Task<bool> TryScanBarcodeAsync(string? raw)
+    {
+        var query = raw?.Trim();
+        if (string.IsNullOrWhiteSpace(query)) return false;
+
+        var match = _allMedicines.FirstOrDefault(m =>
+            !string.IsNullOrWhiteSpace(m.Barcode) &&
+            m.Barcode.Equals(query, StringComparison.OrdinalIgnoreCase));
+
+        if (match is null)
+        {
+            match = await _inventoryService.GetMedicineByBarcodeAsync(query);
+            if (match is not null && _allMedicines.All(m => m.MedicineId != match.MedicineId))
+                _allMedicines.Add(match);
+        }
+
+        if (match is null) return false;
+
+        AddOrIncrementMedicine(match, 1);
+        PosScanText = string.Empty;
+        StatusMessage = IsReturnWithoutReceiptMode
+            ? $"Scanned for return: {match.Name}"
+            : $"Scanned & added: {match.Name} (Rs. {match.SellingPrice:N0})";
+        return true;
+    }
+
     private void ScanOrSearchMedicine()
     {
         var query = PosScanText?.Trim();
@@ -716,10 +777,11 @@ public class InvoiceViewModel : ViewModelBase
 
     private void AddOrIncrementMedicine(Medicine target, int qtyToAdd)
     {
-        var existing = LineItems.FirstOrDefault(i => i.MedicineId == target.MedicineId);
+        var isReturn = IsReturnWithoutReceiptMode;
+        var existing = LineItems.FirstOrDefault(i => i.MedicineId == target.MedicineId && i.IsReturnItem == isReturn);
         var nextQty = (existing?.Quantity ?? 0) + qtyToAdd;
 
-        if (!IsReturnWithoutReceiptMode && target.CurrentStock < nextQty)
+        if (!isReturn && target.CurrentStock < nextQty)
         {
             StatusMessage = $"Insufficient stock for {target.Name} (Available: {target.CurrentStock}).";
             return;
@@ -740,7 +802,8 @@ public class InvoiceViewModel : ViewModelBase
                 MedicineId = target.MedicineId,
                 Description = target.Name,
                 Quantity = qtyToAdd,
-                UnitPrice = target.SellingPrice
+                UnitPrice = target.SellingPrice,
+                IsReturnItem = isReturn
             };
             LineItems.Add(item);
             SelectedLineItem = item;
@@ -749,9 +812,11 @@ public class InvoiceViewModel : ViewModelBase
         var packSize = _itemMeta.TryGetValue(target.MedicineId, out var meta) ? meta.PackSize : 1;
         var remaining = target.CurrentStock - nextQty;
         var packInfo = packSize > 1 ? $" | Pack={packSize}" : string.Empty;
-        StatusMessage = !IsReturnWithoutReceiptMode && remaining <= target.MinStockLevel
-            ? $"Added {target.Name} (Low stock: {remaining} left{packInfo})."
-            : $"Added {target.Name} (Rs. {target.SellingPrice:N0}{packInfo}).";
+        StatusMessage = isReturn
+            ? $"Added [RETURN] {target.Name} (Rs. {target.SellingPrice:N0} credit). Uncheck Return / Exchange Mode to add replacement medicine."
+            : (!isReturn && remaining <= target.MinStockLevel
+                ? $"Added {target.Name} (Low stock: {remaining} left{packInfo})."
+                : $"Added {target.Name} (Rs. {target.SellingPrice:N0}{packInfo}).");
 
         NotifyTotalsChanged();
     }
@@ -923,7 +988,7 @@ public class InvoiceViewModel : ViewModelBase
     private void IncrementLineItem(InvoiceItem? item)
     {
         if (item is null) return;
-        if (!IsReturnWithoutReceiptMode && item.MedicineId.HasValue)
+        if (!item.IsReturnItem && item.MedicineId.HasValue)
         {
             var med = _allMedicines.FirstOrDefault(m => m.MedicineId == item.MedicineId.Value);
             if (med is not null && med.CurrentStock < item.Quantity + 1)
@@ -1071,9 +1136,14 @@ public class InvoiceViewModel : ViewModelBase
                 return;
             }
 
-            if (IsReturnWithoutReceiptMode)
+            var returnItems = LineItems.Where(i => i.IsReturnItem).ToList();
+            var newItems = LineItems.Where(i => !i.IsReturnItem).ToList();
+
+            // Pure return (no replacement/new items)
+            if (newItems.Count == 0 && (returnItems.Count > 0 || IsReturnWithoutReceiptMode))
             {
-                var retLines = LineItems
+                var retSource = returnItems.Count > 0 ? returnItems : LineItems.ToList();
+                var retLines = retSource
                     .Where(i => i.MedicineId.HasValue)
                     .Select(i => new SaleReturnLine
                     {
@@ -1087,7 +1157,7 @@ public class InvoiceViewModel : ViewModelBase
 
                 if (retLines.Count == 0)
                 {
-                    StatusMessage = "Receipt-less return requires at least one medicine item.";
+                    StatusMessage = "Return requires at least one medicine item.";
                     return;
                 }
 
@@ -1113,16 +1183,66 @@ public class InvoiceViewModel : ViewModelBase
                     IsReturnWithoutReceiptMode = false;
                     ReturnReason = string.Empty;
                     FilterMedicines();
-                    StatusMessage = $"Receipt-less return {retRes.Data} processed and stock restored.";
+                    StatusMessage = $"Return {retRes.Data} processed and stock restored.";
                 });
                 return;
             }
 
-            // Below-cost guardrail check
-            if (!_settings.AllowBelowCostSale && DraftTotal < DraftCost)
+            // Below-cost guardrail check (against new items)
+            if (!_settings.AllowBelowCostSale && NewItemsNetTotal < DraftCost)
             {
-                StatusMessage = $"Blocked: Net Total (Rs. {DraftTotal:N0}) is below cost (Rs. {DraftCost:N0}). Enable 'Allow Below-Cost Sale' in Settings to override.";
+                StatusMessage = $"Blocked: Net Total (Rs. {NewItemsNetTotal:N0}) is below cost (Rs. {DraftCost:N0}). Enable 'Allow Below-Cost Sale' in Settings to override.";
                 return;
+            }
+
+            // If mixed exchange: validate stock for new medicine items first
+            foreach (var grp in newItems.Where(i => i.MedicineId.HasValue).GroupBy(i => i.MedicineId!.Value))
+            {
+                var med = _allMedicines.FirstOrDefault(m => m.MedicineId == grp.Key);
+                var req = grp.Sum(i => i.Quantity);
+                if (med is not null && med.CurrentStock < req)
+                {
+                    StatusMessage = $"Insufficient stock for replacement {med.Name} (Available: {med.CurrentStock}, Requested: {req}).";
+                    return;
+                }
+            }
+
+            string? exchangeReturnNo = null;
+            var exchangeCredit = 0m;
+            var exchangeRefundDue = ExchangeRefundDue;
+            if (returnItems.Count > 0)
+            {
+                var retLines = returnItems
+                    .Where(i => i.MedicineId.HasValue)
+                    .Select(i => new SaleReturnLine
+                    {
+                        MedicineId = i.MedicineId!.Value,
+                        Description = i.Description,
+                        SoldQuantity = i.Quantity,
+                        ReturnQuantity = i.Quantity,
+                        UnitPrice = i.UnitPrice
+                    })
+                    .ToList();
+
+                if (retLines.Count > 0)
+                {
+                    var retRes = await _posStore.ProcessSaleReturnAsync(
+                        _db,
+                        null,
+                        string.Empty,
+                        isReceiptless: true,
+                        retLines,
+                        string.IsNullOrWhiteSpace(ReturnReason) ? "Medicine exchange / adjustment" : ReturnReason,
+                        _session.CurrentUser?.UserId ?? 0);
+
+                    if (!retRes.Success)
+                    {
+                        StatusMessage = retRes.ErrorMessage;
+                        return;
+                    }
+                    exchangeReturnNo = retRes.Data;
+                    exchangeCredit = Math.Min(NewItemsNetTotal, ReturnedTotal);
+                }
             }
 
             if (payFullNow)
@@ -1132,16 +1252,28 @@ public class InvoiceViewModel : ViewModelBase
             var paymentToRecord = Math.Min(cashTendered, DraftTotal);
             var phone = CustomerPhone?.Trim();
 
+            var effectiveDiscountAmount = DiscountAmount + exchangeCredit;
+            var effectiveDiscountReason = exchangeReturnNo is not null
+                ? string.IsNullOrWhiteSpace(DiscountReason)
+                    ? $"Exchange Credit: Rs. {ReturnedTotal:N0} ({exchangeReturnNo})"
+                    : $"{DiscountReason.Trim()} | Exchange Credit: Rs. {ReturnedTotal:N0} ({exchangeReturnNo})"
+                : DiscountReason;
+            var effectiveNotes = exchangeReturnNo is not null
+                ? (exchangeRefundDue > 0m
+                    ? $"Exchange ({exchangeReturnNo}) — Refund due to patient: Rs. {exchangeRefundDue:N2}. {Notes}".Trim()
+                    : $"Exchange ({exchangeReturnNo}) — Difference billed. {Notes}".Trim())
+                : Notes;
+
             var result = await _billingService.CreateInvoiceAsync(
                 _preselectedPatientId,
                 null,
-                LineItems.ToList(),
-                Notes,
+                newItems,
+                effectiveNotes,
                 paymentToRecord,
                 InitialPaymentMethod,
-                DiscountAmount,
+                effectiveDiscountAmount,
                 DiscountPercent,
-                DiscountReason,
+                effectiveDiscountReason,
                 CustomerName);
 
             if (!result.Success || result.Data is null)
@@ -1158,7 +1290,13 @@ public class InvoiceViewModel : ViewModelBase
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 ClearDraft();
-                StatusMessage = $"Bill {result.Data.BillNumber} created ({result.Data.Status}).";
+                IsReturnWithoutReceiptMode = false;
+                ReturnReason = string.Empty;
+                StatusMessage = exchangeReturnNo is not null
+                    ? (exchangeRefundDue > 0m
+                        ? $"Exchange {result.Data.BillNumber} ({exchangeReturnNo}) complete. Stock updated for both. Refund Rs. {exchangeRefundDue:N2} to patient."
+                        : $"Exchange {result.Data.BillNumber} ({exchangeReturnNo}) complete. Stock updated for both. Difference: Rs. {result.Data.TotalAmount:N2}.")
+                    : $"Bill {result.Data.BillNumber} created ({result.Data.Status}).";
                 FilterMedicines();
             });
 

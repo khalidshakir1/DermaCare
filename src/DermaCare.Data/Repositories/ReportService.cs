@@ -98,6 +98,7 @@ public class ReportService : IReportService
         var returns = await _context.StockTransactions
             .Include(t => t.Medicine)
             .Where(t => t.TransactionType == StockTransactionType.Returned &&
+                        t.Quantity < 0 &&
                         t.TransactionDate >= utcStart &&
                         t.TransactionDate < utcEnd)
             .ToListAsync(ct);
@@ -119,7 +120,15 @@ public class ReportService : IReportService
             })
             .ToDictionary(
                 g => (g.Key.Supplier, g.Key.Year, g.Key.Month),
-                g => (Display: g.Key.DisplaySupplier, Units: g.Sum(x => Math.Abs(x.Quantity))));
+                g => (
+                    Display: g.Key.DisplaySupplier,
+                    Units: g.Sum(x => Math.Abs(x.Quantity)),
+                    Cost: g.Sum(x =>
+                    {
+                        returnBatches.TryGetValue(x.BatchId ?? 0, out var b);
+                        var unitCost = b?.PurchasePrice > 0 ? b.PurchasePrice : (x.Medicine?.PurchasePrice ?? 0m);
+                        return Math.Abs(x.Quantity) * unitCost;
+                    })));
 
         var grouped = details
             .GroupBy(d => (Supplier: d.SupplierName.ToUpperInvariant(), d.PurchaseDate.Year, d.PurchaseDate.Month))
@@ -127,7 +136,9 @@ public class ReportService : IReportService
             {
                 var first = g.First();
                 var key = (first.SupplierName.ToUpperInvariant(), first.PurchaseDate.Year, first.PurchaseDate.Month);
-                var retUnits = returnsBySupplierMonth.TryGetValue(key, out var r) ? r.Units : g.Sum(x => x.UnitsReturned);
+                var hasRet = returnsBySupplierMonth.TryGetValue(key, out var r);
+                var retUnits = hasRet ? r.Units : g.Sum(x => x.UnitsReturned);
+                var retCost = hasRet ? r.Cost : g.Sum(x => x.ReturnCost);
                 var monthLabel = new DateTime(first.PurchaseDate.Year, first.PurchaseDate.Month, 1).ToString("MMM yyyy");
                 return new SupplierReportSummary(
                     SupplierName: first.SupplierName,
@@ -135,7 +146,8 @@ public class ReportService : IReportService
                     BatchCount: g.Count(),
                     UnitsPurchased: g.Sum(x => x.UnitsPurchased),
                     PurchaseCost: g.Sum(x => x.TotalCost),
-                    UnitsReturned: retUnits);
+                    UnitsReturned: retUnits,
+                    ReturnCost: retCost);
             })
             .ToList();
 
@@ -154,7 +166,8 @@ public class ReportService : IReportService
                     BatchCount: 0,
                     UnitsPurchased: 0,
                     PurchaseCost: 0m,
-                    UnitsReturned: kvp.Value.Units));
+                    UnitsReturned: kvp.Value.Units,
+                    ReturnCost: kvp.Value.Cost));
             }
         }
 
@@ -185,6 +198,7 @@ public class ReportService : IReportService
 
         var returnsByBatch = await _context.StockTransactions
             .Where(t => t.TransactionType == StockTransactionType.Returned &&
+                        t.Quantity < 0 &&
                         t.BatchId.HasValue &&
                         batchIds.Contains(t.BatchId.Value))
             .GroupBy(t => t.BatchId!.Value)
@@ -206,7 +220,8 @@ public class ReportService : IReportService
                 BatchNumber: batch?.BatchNumber ?? "-",
                 UnitsPurchased: tx.Quantity,
                 UnitsReturned: returnedQty,
-                TotalCost: tx.Quantity * unitCost);
+                TotalCost: tx.Quantity * unitCost,
+                ReturnCost: returnedQty * unitCost);
         });
 
         if (!string.IsNullOrWhiteSpace(supplierFilter))

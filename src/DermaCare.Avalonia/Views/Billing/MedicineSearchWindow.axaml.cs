@@ -41,7 +41,8 @@ public partial class MedicineSearchWindow : Window
                 r.GenericName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                 r.Category.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                 r.Company.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                r.BatchNumber.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+                r.BatchNumber.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(r.Medicine.Barcode) && r.Medicine.Barcode.Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
 
         ResultsGrid.ItemsSource = _filtered;
         if (_filtered.Count > 0)

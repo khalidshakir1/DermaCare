@@ -12,7 +12,8 @@ public record SupplierReportSummary(
     int BatchCount,
     int UnitsPurchased,
     decimal PurchaseCost,
-    int UnitsReturned);
+    int UnitsReturned,
+    decimal ReturnCost = 0m);
 
 public record SupplierBatchDetail(
     DateTime PurchaseDate,
@@ -21,7 +22,8 @@ public record SupplierBatchDetail(
     string BatchNumber,
     int UnitsPurchased,
     int UnitsReturned,
-    decimal TotalCost);
+    decimal TotalCost,
+    decimal ReturnCost = 0m);
 
 public record ClinicReportSummary(
     int TotalAppointments,

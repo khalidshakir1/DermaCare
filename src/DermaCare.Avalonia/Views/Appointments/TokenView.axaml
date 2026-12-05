@@ -28,19 +28,22 @@
                                        VerticalAlignment="Center" />
                         </DockPanel>
 
-                        <StackPanel Orientation="Horizontal" Spacing="24">
+                        <WrapPanel>
                             <RadioButton Content="Walk-In Patient (W-Token, Zero Info)"
                                          IsChecked="{Binding IsWalkInMode}"
-                                         FontWeight="SemiBold" />
+                                         FontWeight="SemiBold"
+                                         Margin="0,0,24,4" />
                             <RadioButton Content="Booked Appointment Patient (P-Token)"
                                          IsChecked="{Binding IsAppointmentMode}"
-                                         FontWeight="SemiBold" />
-                        </StackPanel>
+                                         FontWeight="SemiBold"
+                                         Margin="0,0,0,4" />
+                        </WrapPanel>
 
                         <!-- Walk-In Panel -->
                         <StackPanel IsVisible="{Binding IsWalkInMode}" Spacing="10">
                             <TextBlock Text="No patient details required. Click below to issue the next W-series token and view the slip."
-                                       Opacity="0.75" />
+                                       Opacity="0.75"
+                                       TextWrapping="Wrap" />
                             <Button Content="Issue &amp; Print Walk-In Token (W)"
                                     Command="{Binding IssueWalkInTokenCommand}"
                                     HorizontalAlignment="Left" />
@@ -49,7 +52,8 @@
                         <!-- Booked Appointment Panel -->
                         <StackPanel IsVisible="{Binding IsAppointmentMode}" Spacing="10">
                             <TextBlock Text="Select a booked appointment from today's list to issue their arrival P-series token:"
-                                       Opacity="0.75" />
+                                       Opacity="0.75"
+                                       TextWrapping="Wrap" />
                             <DataGrid ItemsSource="{Binding PendingAppointments}"
                                       SelectedItem="{Binding SelectedBookedAppointment}"
                                       AutoGenerateColumns="False"
@@ -73,7 +77,8 @@
 
                         <TextBlock Text="{Binding StatusMessage}"
                                    FontWeight="SemiBold"
-                                   Foreground="#00796B" />
+                                   Foreground="#00796B"
+                                   TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 
@@ -112,20 +117,20 @@
         <TabItem Header="Token History">
             <Grid Margin="12" RowDefinitions="Auto,Auto,*">
                 <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
-                    <CalendarDatePicker Width="145" SelectedDate="{Binding HistoryFromDate}" PlaceholderText="From" />
-                    <CalendarDatePicker Width="145" SelectedDate="{Binding HistoryToDate}" PlaceholderText="To" />
+                    <CalendarDatePicker MinWidth="165" SelectedDate="{Binding HistoryFromDate}" PlaceholderText="From" />
+                    <CalendarDatePicker MinWidth="165" SelectedDate="{Binding HistoryToDate}" PlaceholderText="To" />
                     <Button Content="Load History" Command="{Binding FilterTokenHistoryCommand}" />
                 </StackPanel>
 
                 <WrapPanel Grid.Row="1" Margin="0,0,0,12">
-                    <Border Padding="14" Width="200" Margin="0,0,12,0" CornerRadius="8"
+                    <Border Padding="14" MinWidth="210" Margin="0,0,12,0" CornerRadius="8"
                             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
                         <StackPanel>
                             <TextBlock Text="Total Tokens Issued" Opacity="0.7" />
                             <TextBlock Text="{Binding TotalTokensIssued}" FontSize="22" FontWeight="SemiBold" />
                         </StackPanel>
                     </Border>
-                    <Border Padding="14" Width="220" CornerRadius="8"
+                    <Border Padding="14" MinWidth="230" CornerRadius="8"
                             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
                         <StackPanel>
                             <TextBlock Text="Patients Facilitated" Opacity="0.7" />

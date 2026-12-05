@@ -1,12 +1,31 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Runtime.CompilerServices;
+
 namespace DermaCare.Core.Models;
 
-public class ServiceItem
+public class ServiceItem : INotifyPropertyChanged
 {
-    public int ServiceId { get; set; }
-    public string ServiceName { get; set; } = string.Empty;
-    public decimal DefaultPrice { get; set; }
-    public string Category { get; set; } = "General";
-    public bool IsActive { get; set; } = true;
+    private int _serviceId;
+    private string _serviceName = string.Empty;
+    private decimal _defaultPrice;
+    private string _category = "General";
+    private bool _isActive = true;
+
+    public int ServiceId { get => _serviceId; set => SetField(ref _serviceId, value); }
+    public string ServiceName { get => _serviceName; set => SetField(ref _serviceName, value); }
+    public decimal DefaultPrice { get => _defaultPrice; set => SetField(ref _defaultPrice, value); }
+    public string Category { get => _category; set => SetField(ref _category, value); }
+    public bool IsActive { get => _isActive; set => SetField(ref _isActive, value); }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
 }
 
 public class Invoice
@@ -56,6 +75,15 @@ public class InvoiceItem
     public decimal GrossTotal => Quantity * UnitPrice;
     public decimal EffectiveDiscount => Math.Min(GrossTotal, Math.Max(0m, DiscountAmount) + (GrossTotal * Math.Clamp(DiscountPercent, 0m, 100m) / 100m));
     public decimal LineTotal => Math.Max(0m, GrossTotal - EffectiveDiscount);
+
+    [NotMapped]
+    public bool IsReturnItem { get; set; }
+
+    [NotMapped]
+    public string DisplayDescription => IsReturnItem ? $"[RETURN] {Description}" : Description;
+
+    [NotMapped]
+    public decimal SignedLineTotal => IsReturnItem ? -LineTotal : LineTotal;
 
     public Invoice? Invoice { get; set; }
     public ServiceItem? Service { get; set; }

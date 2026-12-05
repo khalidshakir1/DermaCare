@@ -13,45 +13,45 @@
             <Button Content="Yesterday" Command="{Binding YesterdayCommand}" Margin="0,0,8,6" />
             <Button Content="This Week" Command="{Binding ThisWeekCommand}" Margin="0,0,8,6" />
             <Button Content="This Month" Command="{Binding ThisMonthCommand}" Margin="0,0,16,6" />
-            <CalendarDatePicker Width="135" SelectedDate="{Binding FromDate}" PlaceholderText="From" Margin="0,0,8,6" />
-            <CalendarDatePicker Width="135" SelectedDate="{Binding ToDate}" PlaceholderText="To" Margin="0,0,8,6" />
+            <CalendarDatePicker MinWidth="165" SelectedDate="{Binding FromDate}" PlaceholderText="From" Margin="0,0,8,6" />
+            <CalendarDatePicker MinWidth="165" SelectedDate="{Binding ToDate}" PlaceholderText="To" Margin="0,0,8,6" />
             <Button Content="Apply" Command="{Binding GenerateCommand}" Margin="0,0,12,6" />
             <Button Content="Export PDF" Command="{Binding ExportPdfCommand}" Margin="0,0,8,6" />
             <Button Content="Export Excel" Command="{Binding ExportExcelCommand}" Margin="0,0,0,6" />
         </WrapPanel>
 
-        <TextBlock Grid.Row="1" Text="{Binding StatusMessage}" FontWeight="SemiBold" Foreground="#00796B" Margin="0,0,0,10" />
+        <TextBlock Grid.Row="1" Text="{Binding StatusMessage}" FontWeight="SemiBold" Foreground="#00796B" TextWrapping="Wrap" Margin="0,0,0,10" />
 
         <WrapPanel Grid.Row="2" Margin="0,0,0,14">
-            <Border Padding="16" Width="195" Margin="0,0,12,8" CornerRadius="8"
+            <Border Padding="16" MinWidth="195" Margin="0,0,12,8" CornerRadius="8"
                     BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
                 <StackPanel>
                     <TextBlock Text="Net Collected" Opacity="0.7" />
                     <TextBlock Text="{Binding TotalCollected, StringFormat='Rs. {0:N0}'}" Foreground="#00796B" FontSize="22" FontWeight="SemiBold" />
                 </StackPanel>
             </Border>
-            <Border Padding="16" Width="195" Margin="0,0,12,8" CornerRadius="8"
+            <Border Padding="16" MinWidth="195" Margin="0,0,12,8" CornerRadius="8"
                     BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
                 <StackPanel>
                     <TextBlock Text="Total Billed" Opacity="0.7" />
                     <TextBlock Text="{Binding TotalBilled, StringFormat='Rs. {0:N0}'}" FontSize="22" FontWeight="SemiBold" />
                 </StackPanel>
             </Border>
-            <Border Padding="16" Width="195" Margin="0,0,12,8" CornerRadius="8"
+            <Border Padding="16" MinWidth="195" Margin="0,0,12,8" CornerRadius="8"
                     BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
                 <StackPanel>
                     <TextBlock Text="Discounts Given" Opacity="0.7" />
                     <TextBlock Text="{Binding TotalDiscount, StringFormat='Rs. {0:N0}'}" Foreground="#EF6C00" FontSize="22" FontWeight="SemiBold" />
                 </StackPanel>
             </Border>
-            <Border Padding="16" Width="150" Margin="0,0,12,8" CornerRadius="8"
+            <Border Padding="16" MinWidth="160" Margin="0,0,12,8" CornerRadius="8"
                     BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
                 <StackPanel>
                     <TextBlock Text="Bills Issued" Opacity="0.7" />
                     <TextBlock Text="{Binding TotalBills}" FontSize="22" FontWeight="SemiBold" />
                 </StackPanel>
             </Border>
-            <Border Padding="16" Width="170" Margin="0,0,12,8" CornerRadius="8"
+            <Border Padding="16" MinWidth="180" Margin="0,0,12,8" CornerRadius="8"
                     BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
                 <StackPanel>
                     <TextBlock Text="Visits / Completed" Opacity="0.7" />

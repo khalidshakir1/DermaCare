@@ -12,6 +12,7 @@ public partial class InvoiceView : UserControl
     {
         InitializeComponent();
         KeyDown += OnPosKeyDown;
+        Loaded += (_, _) => PosScanBox.Focus();
     }
 
     private void OnPosKeyDown(object? sender, KeyEventArgs e)
@@ -54,9 +55,32 @@ public partial class InvoiceView : UserControl
 
     private async void PosScanBox_OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && DataContext is InvoiceViewModel vm)
+        if (DataContext is not InvoiceViewModel vm) return;
+
+        if (e.Key == Key.Tab && !string.IsNullOrWhiteSpace(vm.PosScanText))
+        {
+            if (await vm.TryScanBarcodeAsync(vm.PosScanText))
+            {
+                e.Handled = true;
+                PosScanBox.Focus();
+            }
+            return;
+        }
+
+        if (e.Key == Key.Enter)
         {
             e.Handled = true;
+            if (await vm.TryScanBarcodeAsync(vm.PosScanText))
+            {
+                PosScanBox.Focus();
+                return;
+            }
+            if (vm.Medicines.Count == 1)
+            {
+                vm.ScanOrSearchMedicineCommand.Execute(null);
+                PosScanBox.Focus();
+                return;
+            }
             await OpenMedicineSearchModalAsync(vm, vm.PosScanText);
         }
     }

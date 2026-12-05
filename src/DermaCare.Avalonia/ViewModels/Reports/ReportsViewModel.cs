@@ -121,7 +121,8 @@ public class ReportsViewModel : ViewModelBase
     public DateTime ToDate { get => _toDate; set => SetProperty(ref _toDate, value); }
     public string? SupplierFilter { get => _supplierFilter; set => SetProperty(ref _supplierFilter, value); }
     public decimal TotalSupplierPurchaseCost => SupplierReports.Sum(s => s.PurchaseCost);
-    public int TotalSupplierReturnedUnits => SupplierMovements.Where(m => m.MovementType == nameof(StockTransactionType.Returned)).Sum(m => m.Quantity);
+    public int TotalSupplierReturnedUnits => SupplierReports.Sum(s => s.UnitsReturned);
+    public decimal TotalSupplierReturnedCost => SupplierReports.Sum(s => s.ReturnCost);
     public int TotalSupplierDispensedUnits => SupplierMovements.Where(m => m.MovementType == nameof(StockTransactionType.Dispensed)).Sum(m => m.Quantity);
 
     public int TotalAppointments => _summary?.TotalAppointments ?? 0;
@@ -226,6 +227,7 @@ public class ReportsViewModel : ViewModelBase
                 OnPropertyChanged(nameof(TotalCollected));
                 OnPropertyChanged(nameof(TotalSupplierPurchaseCost));
                 OnPropertyChanged(nameof(TotalSupplierReturnedUnits));
+                OnPropertyChanged(nameof(TotalSupplierReturnedCost));
                 OnPropertyChanged(nameof(TotalSupplierDispensedUnits));
 
                 _exportExcelCommand.NotifyCanExecuteChanged();

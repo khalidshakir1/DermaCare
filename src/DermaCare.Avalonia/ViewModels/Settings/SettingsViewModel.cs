@@ -196,9 +196,37 @@ public class SettingsViewModel : ViewModelBase
         }
     }
 
-    public string NewServiceName { get => _newServiceName; set => SetProperty(ref _newServiceName, value); }
-    public decimal NewServicePrice { get => _newServicePrice; set => SetProperty(ref _newServicePrice, value); }
-    public string NewServiceCategory { get => _newServiceCategory; set => SetProperty(ref _newServiceCategory, value); }
+    private bool _isLoadingSelectedService;
+
+    public string NewServiceName
+    {
+        get => _newServiceName;
+        set
+        {
+            if (SetProperty(ref _newServiceName, value) && !_isLoadingSelectedService && SelectedService is not null)
+                SelectedService.ServiceName = value;
+        }
+    }
+
+    public decimal NewServicePrice
+    {
+        get => _newServicePrice;
+        set
+        {
+            if (SetProperty(ref _newServicePrice, value) && !_isLoadingSelectedService && SelectedService is not null)
+                SelectedService.DefaultPrice = value;
+        }
+    }
+
+    public string NewServiceCategory
+    {
+        get => _newServiceCategory;
+        set
+        {
+            if (SetProperty(ref _newServiceCategory, value) && !_isLoadingSelectedService && SelectedService is not null)
+                SelectedService.Category = value;
+        }
+    }
 
     public ServiceItem? SelectedService
     {
@@ -212,9 +240,17 @@ public class SettingsViewModel : ViewModelBase
                 _deleteServiceCommand.NotifyCanExecuteChanged();
                 if (value is not null)
                 {
-                    NewServiceName = value.ServiceName;
-                    NewServicePrice = value.DefaultPrice;
-                    NewServiceCategory = value.Category;
+                    _isLoadingSelectedService = true;
+                    try
+                    {
+                        NewServiceName = value.ServiceName;
+                        NewServicePrice = value.DefaultPrice;
+                        NewServiceCategory = value.Category;
+                    }
+                    finally
+                    {
+                        _isLoadingSelectedService = false;
+                    }
                 }
             }
         }
@@ -383,12 +419,14 @@ public class SettingsViewModel : ViewModelBase
     private async Task UpdateServiceAsync()
     {
         if (SelectedService is null) return;
+        var targetId = SelectedService.ServiceId;
         SelectedService.ServiceName = NewServiceName;
         SelectedService.DefaultPrice = NewServicePrice;
         SelectedService.Category = NewServiceCategory;
         var result = await _adminService.UpdateServiceAsync(SelectedService);
-        StatusMessage = result.Success ? $"Updated '{result.Data?.ServiceName}'." : result.ErrorMessage;
+        StatusMessage = result.Success ? $"Updated '{result.Data?.ServiceName}' (Rs. {result.Data?.DefaultPrice:N0})." : result.ErrorMessage;
         await RefreshServicesAsync();
+        SelectedService = Services.FirstOrDefault(s => s.ServiceId == targetId);
     }
 
     private async Task ToggleServiceActiveAsync()

@@ -177,7 +177,7 @@ public class SqliteReportService : IReportService
 
         var purchases = txs.Where(t => t.TransactionType == StockTransactionType.Purchase).ToList();
         var returnsByBatch = txs
-            .Where(t => t.TransactionType == StockTransactionType.Returned && t.BatchId.HasValue)
+            .Where(t => t.TransactionType == StockTransactionType.Returned && t.Quantity < 0 && t.BatchId.HasValue)
             .GroupBy(t => t.BatchId!.Value)
             .ToDictionary(g => g.Key, g => g.Sum(x => Math.Abs(x.Quantity)));
 
@@ -195,22 +195,26 @@ public class SqliteReportService : IReportService
                 BatchNumber: batch?.BatchNumber ?? "-",
                 UnitsPurchased: tx.Quantity,
                 UnitsReturned: returnedQty,
-                TotalCost: tx.Quantity * unitCost);
+                TotalCost: tx.Quantity * unitCost,
+                ReturnCost: returnedQty * unitCost);
         }).ToList();
 
-        // Include standalone returns (e.g. from earlier batches or seeded stock without a batch)
+        // Include standalone supplier returns (e.g. from earlier batches or seeded stock without a batch)
         var purchaseBatchSet = purchases.Where(p => p.BatchId.HasValue).Select(p => p.BatchId!.Value).ToHashSet();
-        foreach (var ret in txs.Where(t => t.TransactionType == StockTransactionType.Returned && (!t.BatchId.HasValue || !purchaseBatchSet.Contains(t.BatchId.Value))))
+        foreach (var ret in txs.Where(t => t.TransactionType == StockTransactionType.Returned && t.Quantity < 0 && (!t.BatchId.HasValue || !purchaseBatchSet.Contains(t.BatchId.Value))))
         {
             batches.TryGetValue(ret.BatchId ?? 0, out var batch);
+            var unitCost = batch?.PurchasePrice > 0 ? batch.PurchasePrice : (ret.Medicine?.PurchasePrice ?? 0m);
+            var retQty = Math.Abs(ret.Quantity);
             list.Add(new SupplierBatchDetail(
                 PurchaseDate: ret.TransactionDate.ToLocalTime(),
                 SupplierName: ResolveSupplier(batch, ret.Medicine),
                 MedicineName: ret.Medicine?.Name ?? "Unknown",
                 BatchNumber: batch?.BatchNumber ?? "-",
                 UnitsPurchased: 0,
-                UnitsReturned: Math.Abs(ret.Quantity),
-                TotalCost: 0m));
+                UnitsReturned: retQty,
+                TotalCost: 0m,
+                ReturnCost: retQty * unitCost));
         }
 
         if (!string.IsNullOrWhiteSpace(supplierFilter))
@@ -247,12 +251,15 @@ public class SqliteReportService : IReportService
         var items = txs.Select(tx =>
         {
             batches.TryGetValue(tx.BatchId ?? 0, out var batch);
+            var movementLabel = tx.TransactionType == StockTransactionType.Returned
+                ? (tx.Quantity < 0 ? "Supplier Return" : "Patient Return")
+                : tx.TransactionType.ToString();
             return new SupplierMovementItem(
                 Date: tx.TransactionDate.ToLocalTime(),
                 SupplierName: ResolveSupplier(batch, tx.Medicine),
                 MedicineName: tx.Medicine?.Name ?? "Unknown",
                 BatchNumber: batch?.BatchNumber ?? "-",
-                MovementType: tx.TransactionType.ToString(),
+                MovementType: movementLabel,
                 Quantity: Math.Abs(tx.Quantity),
                 Notes: tx.Notes ?? string.Empty);
         });

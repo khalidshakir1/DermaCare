@@ -25,6 +25,18 @@
     button.pri { background: #00897b; color: #fff; border: 0; padding: 11px 16px; border-radius: 8px; font-weight: 600; width: 100%; cursor: pointer; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
     th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #e2e8f0; }
+    .sec-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #e2e8f0; }
+    .sec-actions { display: flex; gap: 8px; }
+    .btn-sm { background: #e2e8f0; color: #0f172a; border: 0; padding: 7px 12px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .btn-sm.pri { background: #00897b; color: #fff; }
+    .print-only { display: none; }
+    @media print {
+      header, .no-print, .tabs, .sec-actions, footer { display: none !important; }
+      body { background: #fff; }
+      .wrap { max-width: 100%; margin: 0; padding: 0; }
+      .card { box-shadow: none; border: 0; padding: 0; }
+      .print-only { display: block; margin-bottom: 12px; border-bottom: 2px solid #00897b; padding-bottom: 8px; }
+    }
     footer { text-align: center; padding: 18px; font-size: 11px; color: #475569; }
   </style>
 </head>
@@ -63,21 +75,21 @@
 
     <!-- Reports Dashboard -->
     <div id="appView" style="display:none;">
-      <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+      <div class="card no-print" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
         <div>
           <strong id="clinicLabel">Clinic</strong><br />
           <small id="syncLabel" style="color:#64748b;">Waiting for desktop sync...</small>
         </div>
         <div style="display:flex;gap:8px;">
           <button class="tab active" onclick="loadSummary()">Refresh</button>
-          <button class="tab" onclick="window.print()">Print A4</button>
         </div>
       </div>
 
-      <div class="kpis" id="kpis"></div>
+      <div class="kpis no-print" id="kpis"></div>
 
-      <div class="tabs">
-        <button class="tab active" onclick="showTab('bills', this)">Sales &amp; Bills</button>
+      <div class="tabs no-print">
+        <button class="tab active" onclick="showTab('reports', this)">Reports</button>
+        <button class="tab" onclick="showTab('bills', this)">Sales &amp; Bills</button>
         <button class="tab" onclick="showTab('stock', this)">Stock &amp; Alerts</button>
         <button class="tab" onclick="showTab('exp', this)">Expiring (15d)</button>
         <button class="tab" onclick="showTab('sup', this)">Suppliers</button>
@@ -166,40 +178,212 @@
         <div class="kpi"><small>Stock Items</small><strong>${(s.stockItems || []).length}</strong></div>
         <div class="kpi"><small>Expiring (15d)</small><strong style="color:#d32f2f">${(s.expiringBatches || []).length}</strong></div>
       `;
-      renderTab('bills');
+      renderTab(currentTab);
     }
 
+    let currentTab = 'reports';
+    let currentSectionExport = { title: 'Clinic Report', headers: [], rows: [] };
+
     function showTab(name, btn) {
+      currentTab = name;
       document.querySelectorAll('.tabs .tab').forEach(b => b.classList.remove('active'));
       if (btn) btn.classList.add('active');
       renderTab(name);
     }
 
+    function sectionHeaderHtml(title) {
+      const clinicName = (dataCache && dataCache.clinic && dataCache.clinic.clinicName) || 'DermaCare Clinic';
+      return `
+        <div class="print-only">
+          <h2 style="margin:0;color:#00796b;">${clinicName}</h2>
+          <div style="font-size:13px;color:#475569;">${title} • Generated ${new Date().toLocaleString()}</div>
+        </div>
+        <div class="sec-head">
+          <strong style="font-size:15px;">${title}</strong>
+          <div class="sec-actions">
+            <button class="btn-sm" onclick="printCurrentSection()">Print</button>
+            <button class="btn-sm pri" onclick="saveCurrentSectionPdf()">Save PDF</button>
+          </div>
+        </div>`;
+    }
+
+    function printCurrentSection() {
+      window.print();
+    }
+
+    function pdfEscape(str) {
+      return String(str ?? '').replace(/[^\x20-\x7E]/g, ' ').replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+    }
+
+    function saveCurrentSectionPdf() {
+      const clinicName = (dataCache && dataCache.clinic && dataCache.clinic.clinicName) || 'DermaCare Clinic';
+      const title = currentSectionExport.title || 'Report';
+      const headers = currentSectionExport.headers || [];
+      const rows = currentSectionExport.rows || [];
+
+      const lines = [];
+      lines.push({ text: clinicName, bold: true, size: 14 });
+      lines.push({ text: `${title}  |  Generated: ${new Date().toLocaleString()}`, bold: false, size: 9 });
+      lines.push({ text: '----------------------------------------------------------------------------------------------', bold: false, size: 9 });
+      if (headers.length > 0) {
+        lines.push({ text: headers.join('  |  '), bold: true, size: 9 });
+        lines.push({ text: '----------------------------------------------------------------------------------------------', bold: false, size: 9 });
+      }
+      rows.forEach(r => lines.push({ text: r.map(c => String(c ?? '')).join('  |  '), bold: false, size: 9 }));
+      if (rows.length === 0) lines.push({ text: 'No records available.', bold: false, size: 10 });
+
+      // Paginate into A4 pages (595 x 842 pt)
+      const perPage = 46;
+      const pages = [];
+      for (let i = 0; i < lines.length; i += perPage) pages.push(lines.slice(i, i + perPage));
+
+      const objs = [];
+      objs.push('1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj');
+      const pageRefs = [];
+      const fontF1 = 3;
+      const fontF2 = 4;
+      let nextId = 5;
+      const pageObjs = [];
+
+      pages.forEach(pg => {
+        const contentId = nextId++;
+        const pageId = nextId++;
+        pageRefs.push(`${pageId} 0 R`);
+        let stream = 'BT\n';
+        let y = 800;
+        pg.forEach(ln => {
+          const font = ln.bold ? '/F2' : '/F1';
+          stream += `${font} ${ln.size} Tf 40 ${y} Td (${pdfEscape(ln.text).slice(0, 105)}) Tj\n1 0 0 1 0 0 Tm\n`;
+          y -= 16;
+        });
+        stream += 'ET';
+        pageObjs.push(`${contentId} 0 obj << /Length ${stream.length} >> stream\n${stream}\nendstream endobj`);
+        pageObjs.push(`${pageId} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${fontF1} 0 R /F2 ${fontF2} 0 R >> >> /Contents ${contentId} 0 R >> endobj`);
+      });
+
+      objs.push(`2 0 obj << /Type /Pages /Kids [${pageRefs.join(' ')}] /Count ${pages.length} >> endobj`);
+      objs.push(`${fontF1} 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj`);
+      objs.push(`${fontF2} 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj`);
+      objs.push(...pageObjs);
+
+      let pdf = '%PDF-1.4\n';
+      const offsets = [0];
+      objs.forEach(o => { offsets.push(pdf.length); pdf += o + '\n'; });
+      const xrefPos = pdf.length;
+      pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+      for (let i = 1; i <= objs.length; i++) pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+      pdf += `trailer << /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
+
+      const blob = new Blob([pdf], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `DermaCare_${currentTab}_${new Date().toISOString().slice(0, 10)}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
     function renderTab(name) {
       const s = (dataCache && dataCache.snapshot) || {};
-      if (name === 'bills') {
+      if (name === 'reports') {
+        const methods = s.revenueByMethod || [];
+        const sups = s.suppliers || [];
+        const summaryRows = [
+          ['Total Billed', `Rs. ${Number(s.totalBilled || 0).toLocaleString()}`],
+          ['Total Collected', `Rs. ${Number(s.totalCollected || 0).toLocaleString()}`],
+          ['Discounts Given', `Rs. ${Number(s.totalDiscount || 0).toLocaleString()}`],
+          ['Total Appointments', `${s.totalAppointments || 0} (Completed: ${s.completedAppointments || 0})`],
+          ['New Patients', `${s.newPatients || 0}`]
+        ];
+        const methodRows = methods.map(m => [m.method, m.count, `Rs. ${Number(m.amount || 0).toLocaleString()}`]);
+        const supRows = sups.map(u => [u.name, u.units, `Rs. ${Number(u.cost || 0).toLocaleString()}`, u.unitsReturned || 0, `Rs. ${Number(u.returnCost || 0).toLocaleString()}`]);
+
+        currentSectionExport = {
+          title: 'Clinic Financial & Operational Report',
+          headers: ['Metric / Section', 'Details'],
+          rows: [
+            ...summaryRows,
+            ['--- Payment Methods ---', '---'],
+            ...methods.map(m => [m.method, `${m.count} txns | Rs. ${Number(m.amount || 0).toLocaleString()}`]),
+            ['--- Suppliers ---', '---'],
+            ...sups.map(u => [u.name, `Bought: ${u.units} (Rs. ${u.cost}) | Returned: ${u.unitsReturned || 0} (Rs. ${u.returnCost || 0})`])
+          ]
+        };
+
+        tabBody.innerHTML = sectionHeaderHtml('Clinic Reports Summary') +
+          `<h4 style="margin:6px 0;">Financial Summary</h4>
+           <table><tr><th>Metric</th><th>Value</th></tr>` +
+          summaryRows.map(r => `<tr><td>${r[0]}</td><td><strong>${r[1]}</strong></td></tr>`).join('') +
+          `</table>
+           <h4 style="margin:14px 0 6px;">Collection by Payment Method</h4>
+           <table><tr><th>Payment Method</th><th>Transactions</th><th>Amount</th></tr>` +
+          (methodRows.length ? methodRows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('') : `<tr><td colspan="3">No payment breakdown synced yet.</td></tr>`) +
+          `</table>
+           <h4 style="margin:14px 0 6px;">Supplier Purchases &amp; Returns</h4>
+           <table><tr><th>Supplier</th><th>Bought</th><th>Purchase Cost</th><th>Returned</th><th>Returned Value</th></tr>` +
+          (supRows.length ? supRows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td></tr>`).join('') : `<tr><td colspan="5">No supplier records.</td></tr>`) +
+          `</table>`;
+      } else if (name === 'bills') {
         const list = s.invoices || [];
-        tabBody.innerHTML = `<table><tr><th>Bill #</th><th>Customer</th><th>Total</th><th>Paid</th><th>Status</th></tr>` +
+        currentSectionExport = {
+          title: 'Sales & Bills Report',
+          headers: ['Bill #', 'Customer', 'Total', 'Paid', 'Status'],
+          rows: list.map(i => [i.billNumber, i.customer, `Rs. ${i.total}`, `Rs. ${i.paid}`, i.status])
+        };
+        tabBody.innerHTML = sectionHeaderHtml('Sales & Bills') +
+          `<table><tr><th>Bill #</th><th>Customer</th><th>Total</th><th>Paid</th><th>Status</th></tr>` +
           list.map(i => `<tr><td>${i.billNumber}</td><td>${i.customer}</td><td>Rs. ${i.total}</td><td>Rs. ${i.paid}</td><td>${i.status}</td></tr>`).join('') + `</table>`;
       } else if (name === 'stock') {
         const list = s.stockItems || [];
-        tabBody.innerHTML = `<table><tr><th>Medicine</th><th>Category</th><th>Stock</th><th>Buy</th><th>Sell</th></tr>` +
+        currentSectionExport = {
+          title: 'Stock & Valuation Report',
+          headers: ['Medicine', 'Category', 'Stock', 'Buy', 'Sell'],
+          rows: list.map(m => [m.name, m.category, m.stock, `Rs. ${m.buy}`, `Rs. ${m.sell}`])
+        };
+        tabBody.innerHTML = sectionHeaderHtml('Stock & Alerts') +
+          `<table><tr><th>Medicine</th><th>Category</th><th>Stock</th><th>Buy</th><th>Sell</th></tr>` +
           list.map(m => `<tr><td>${m.name}</td><td>${m.category}</td><td>${m.stock}</td><td>Rs. ${m.buy}</td><td>Rs. ${m.sell}</td></tr>`).join('') + `</table>`;
       } else if (name === 'exp') {
         const list = s.expiringBatches || [];
-        tabBody.innerHTML = `<table><tr><th>Medicine</th><th>Batch</th><th>Expiry</th><th>Qty</th></tr>` +
+        currentSectionExport = {
+          title: 'Expiring Batches (15d) Report',
+          headers: ['Medicine', 'Batch', 'Expiry', 'Qty'],
+          rows: list.map(b => [b.medicine, b.batch, b.expiry, b.qty])
+        };
+        tabBody.innerHTML = sectionHeaderHtml('Expiring Batches (15d)') +
+          `<table><tr><th>Medicine</th><th>Batch</th><th>Expiry</th><th>Qty</th></tr>` +
           list.map(b => `<tr><td>${b.medicine}</td><td>${b.batch}</td><td>${b.expiry}</td><td>${b.qty}</td></tr>`).join('') + `</table>`;
       } else if (name === 'sup') {
         const list = s.suppliers || [];
-        tabBody.innerHTML = `<table><tr><th>Supplier</th><th>Batches</th><th>Units</th><th>Cost</th></tr>` +
-          list.map(u => `<tr><td>${u.name}</td><td>${u.batches}</td><td>${u.units}</td><td>Rs. ${u.cost}</td></tr>`).join('') + `</table>`;
+        currentSectionExport = {
+          title: 'Suppliers Report',
+          headers: ['Supplier', 'Batches', 'Units', 'Cost', 'Ret Units', 'Ret Value'],
+          rows: list.map(u => [u.name, u.batches, u.units, `Rs. ${u.cost}`, u.unitsReturned || 0, `Rs. ${u.returnCost || 0}`])
+        };
+        tabBody.innerHTML = sectionHeaderHtml('Suppliers') +
+          `<table><tr><th>Supplier</th><th>Batches</th><th>Units</th><th>Cost</th><th>Returned</th><th>Returned Value</th></tr>` +
+          list.map(u => `<tr><td>${u.name}</td><td>${u.batches}</td><td>${u.units}</td><td>Rs. ${u.cost}</td><td>${u.unitsReturned || 0}</td><td>Rs. ${u.returnCost || 0}</td></tr>`).join('') + `</table>`;
       } else if (name === 'visits') {
         const list = s.appointments || [];
-        tabBody.innerHTML = `<table><tr><th>Token</th><th>Patient</th><th>Type</th><th>Status</th></tr>` +
+        currentSectionExport = {
+          title: 'Patients & Visits Report',
+          headers: ['Token', 'Patient', 'Type', 'Status'],
+          rows: list.map(a => [a.token, a.patient, a.type, a.status])
+        };
+        tabBody.innerHTML = sectionHeaderHtml('Patients & Visits') +
+          `<table><tr><th>Token</th><th>Patient</th><th>Type</th><th>Status</th></tr>` +
           list.map(a => `<tr><td>${a.token}</td><td>${a.patient}</td><td>${a.type}</td><td>${a.status}</td></tr>`).join('') + `</table>`;
       } else {
         const list = s.auditLogs || [];
-        tabBody.innerHTML = `<table><tr><th>Time</th><th>Action</th><th>Table</th><th>Record</th></tr>` +
+        currentSectionExport = {
+          title: 'Staff & Audit Logs Report',
+          headers: ['Time', 'Action', 'Table', 'Record'],
+          rows: list.map(l => [l.time, l.action, l.table, l.record])
+        };
+        tabBody.innerHTML = sectionHeaderHtml('Staff & Logs') +
+          `<table><tr><th>Time</th><th>Action</th><th>Table</th><th>Record</th></tr>` +
           list.map(l => `<tr><td>${l.time}</td><td>${l.action}</td><td>${l.table}</td><td>${l.record}</td></tr>`).join('') + `</table>`;
       }
     }

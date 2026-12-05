@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DermaCare.Avalonia.ViewModels.Settings"
+             xmlns:helpers="using:DermaCare.Avalonia.Helpers"
              xmlns:models="using:DermaCare.Core.Models"
              x:Class="DermaCare.Avalonia.Views.Settings.SettingsView"
              x:DataType="vm:SettingsViewModel">
@@ -37,10 +38,10 @@
             <TabItem Header="Users">
                 <Grid Margin="16" RowDefinitions="Auto,Auto,*">
                     <WrapPanel Grid.Row="0" Margin="0,0,0,10">
-                        <TextBox Width="140" Text="{Binding NewUsername}" PlaceholderText="Username" Margin="0,0,8,4" />
-                        <TextBox Width="170" Text="{Binding NewFullName}" PlaceholderText="Full Name" Margin="0,0,8,4" />
-                        <TextBox Width="140" Text="{Binding NewPassword}" PasswordChar="•" PlaceholderText="Password" Margin="0,0,8,4" />
-                        <ComboBox Width="140" ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}" Margin="0,0,8,4">
+                        <TextBox MinWidth="155" Text="{Binding NewUsername}" PlaceholderText="Username" Margin="0,0,8,4" />
+                        <TextBox MinWidth="195" Text="{Binding NewFullName}" PlaceholderText="Full Name" Margin="0,0,8,4" />
+                        <TextBox MinWidth="155" Text="{Binding NewPassword}" PasswordChar="•" PlaceholderText="Password" Margin="0,0,8,4" />
+                        <ComboBox MinWidth="155" ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}" Margin="0,0,8,4">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate x:DataType="models:Role">
                                     <TextBlock Text="{Binding RoleName}" />
@@ -50,10 +51,10 @@
                         <Button Content="Add User" Command="{Binding CreateUserCommand}" Margin="0,0,8,4" />
                         <Button Content="Toggle Active" Command="{Binding ToggleUserActiveCommand}" Margin="0,0,0,4" />
                     </WrapPanel>
-                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
-                        <TextBox Width="240" Text="{Binding ChangePasswordValue}" PasswordChar="•" PlaceholderText="New password for selected/current user" />
-                        <Button Classes="primary" Content="Change Password" Command="{Binding ChangeUserPasswordCommand}" />
-                    </StackPanel>
+                    <WrapPanel Grid.Row="1" Margin="0,0,0,12">
+                        <TextBox MinWidth="300" Text="{Binding ChangePasswordValue}" PasswordChar="•" PlaceholderText="New password for selected/current user" Margin="0,0,8,4" />
+                        <Button Classes="primary" Content="Change Password" Command="{Binding ChangeUserPasswordCommand}" Margin="0,0,0,4" />
+                    </WrapPanel>
                     <DataGrid Grid.Row="2" ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Username" Binding="{Binding Username}" MinWidth="130" Width="Auto" x:DataType="models:User" />
@@ -135,9 +136,9 @@
             <TabItem Header="Fee Schedule &amp; Services">
                 <Grid Margin="16" RowDefinitions="Auto,*">
                     <WrapPanel Grid.Row="0" Margin="0,0,0,12">
-                        <TextBox Width="210" Text="{Binding NewServiceName}" PlaceholderText="Service / Consultation Name" Margin="0,0,8,6" />
-                        <TextBox Width="110" Text="{Binding NewServicePrice}" PlaceholderText="Fee (Rs.)" Margin="0,0,8,6" />
-                        <TextBox Width="130" Text="{Binding NewServiceCategory}" PlaceholderText="Category" Margin="0,0,8,6" />
+                        <TextBox MinWidth="240" Text="{Binding NewServiceName}" PlaceholderText="Service / Consultation Name" Margin="0,0,8,6" />
+                        <TextBox MinWidth="135" Text="{Binding NewServicePrice, Converter={x:Static helpers:SafeDecimalConverter.Instance}}" PlaceholderText="0" Margin="0,0,8,6" />
+                        <TextBox MinWidth="150" Text="{Binding NewServiceCategory}" PlaceholderText="Category" Margin="0,0,8,6" />
                         <Button Content="Add New" Command="{Binding AddServiceCommand}" Margin="0,0,6,6" />
                         <Button Content="Update Selected" Command="{Binding UpdateServiceCommand}" Margin="0,0,6,6" />
                         <Button Content="Toggle Active" Command="{Binding ToggleServiceActiveCommand}" Margin="0,0,6,6" />
@@ -147,8 +148,8 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Service / Consultation" Binding="{Binding ServiceName}" MinWidth="210" Width="Auto" x:DataType="models:ServiceItem" />
                             <DataGridTextColumn Header="Category" Binding="{Binding Category}" MinWidth="135" Width="Auto" x:DataType="models:ServiceItem" />
-                            <DataGridTextColumn Header="Fee (PKR)" Binding="{Binding DefaultPrice, StringFormat='Rs. {0:N0}'}" MinWidth="115" Width="Auto" x:DataType="models:ServiceItem" />
-                            <DataGridCheckBoxColumn Header="Active" Binding="{Binding IsActive}" MinWidth="80" Width="*" x:DataType="models:ServiceItem" />
+                            <DataGridTextColumn Header="Fee (PKR)" Binding="{Binding DefaultPrice, StringFormat='Rs. {0:N0}'}" MinWidth="130" Width="Auto" x:DataType="models:ServiceItem" />
+                            <DataGridCheckBoxColumn Header="Active" Binding="{Binding IsActive}" MinWidth="90" Width="*" x:DataType="models:ServiceItem" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>
@@ -168,7 +169,7 @@
 
             <TabItem Header="POS &amp; Receipt Settings">
                 <StackPanel Margin="16" MaxWidth="540" Spacing="12">
-                    <TextBox Text="{Binding PosSettings.ExpiryAlertDaysAhead}" PlaceholderText="Expiry Alert Days Ahead (e.g. 60 or 120)" />
+                    <TextBox Text="{Binding PosSettings.ExpiryAlertDaysAhead, Converter={x:Static helpers:SafeDecimalConverter.Instance}}" PlaceholderText="0" />
                     <ComboBox ItemsSource="{Binding SearchMatchModes}" SelectedItem="{Binding PosSettings.SearchMatchMode}" HorizontalAlignment="Stretch" />
                     <CheckBox Content="Show Only In-Stock Items (Qty &gt; 0) in POS" IsChecked="{Binding PosSettings.ShowOnlyInStockInPos}" />
                     <CheckBox Content="Allow Selling Below Cost Price (Override Guardrail)" IsChecked="{Binding PosSettings.AllowBelowCostSale}" />
@@ -197,6 +198,6 @@
             </TabItem>
         </TabControl>
 
-        <TextBlock Grid.Row="1" Text="{Binding StatusMessage}" FontWeight="SemiBold" Margin="4,12,0,0" />
+        <TextBlock Grid.Row="1" Text="{Binding StatusMessage}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="4,12,0,0" />
     </Grid>
 </UserControl>

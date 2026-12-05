@@ -195,7 +195,16 @@ public static class CloudSyncClient
             {
                 totalBilled = summary.TotalBilled,
                 totalCollected = summary.TotalCollected,
+                totalDiscount = summary.TotalDiscount,
                 totalAppointments = summary.TotalAppointments,
+                completedAppointments = summary.CompletedAppointments,
+                newPatients = summary.NewPatients,
+                revenueByMethod = summary.RevenueByMethod.Select(r => new
+                {
+                    method = r.Method.ToString(),
+                    count = r.Count,
+                    amount = r.Amount
+                }),
                 invoices = summary.Invoices.Select(i => new
                 {
                     billNumber = i.BillNumber,
@@ -224,7 +233,9 @@ public static class CloudSyncClient
                     name = s.SupplierName,
                     batches = s.BatchCount,
                     units = s.UnitsPurchased,
-                    cost = s.PurchaseCost
+                    cost = s.PurchaseCost,
+                    unitsReturned = s.UnitsReturned,
+                    returnCost = s.ReturnCost
                 }),
                 appointments = summary.Appointments.Select(a => new
                 {
